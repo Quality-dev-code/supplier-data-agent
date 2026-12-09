@@ -41,6 +41,11 @@ function App() {
   const [showSupplier,setShowSupplier] = useState(false);
   const [showPurchase,setShowPurchase] = useState(false);
   const [mobileNav,setMobileNav] = useState(false);
+  const [webQuery,setWebQuery] = useState('');
+  const [webResults,setWebResults] = useState([]);
+  const [webLoading,setWebLoading] = useState(false);
+  const [webError,setWebError] = useState('');
+  const [webSearched,setWebSearched] = useState(false);
   const [supplierForm,setSupplierForm] = useState({supplier_name:'',supplier_type:'Distributor',contact_person:'',phone:'',email:'',website:'',address:'',city:'Coimbatore',state:'Tamil Nadu',pincode:'',notes:''});
   const [purchaseForm,setPurchaseForm] = useState({supplier_id:'',supplier_name:'',purchase_date:new Date().toISOString().slice(0,10),item_description:'',specification:'',quantity:'1',unit:'Nos',unit_rate:'',gst_percent:'18',po_number:'',invoice_number:'',lead_time_days:'',remarks:''});
 
@@ -70,6 +75,34 @@ function App() {
   const filteredPurchases = useMemo(()=>purchases.filter(p=>[p.item_description,p.specification,p.suppliers?.supplier_name,p.po_number,p.invoice_number].join(' ').toLowerCase().includes(query.toLowerCase())),[purchases,query]);
   const spend = purchases.reduce((n,p)=>n+Number(p.total_amount ?? Number(p.quantity||0)*Number(p.unit_rate||0)*(1+Number(p.gst_percent||0)/100)),0);
   const latest = purchases[0];
+
+  async function searchSuppliers(e) {
+    e?.preventDefault();
+    const term=webQuery.trim();
+    if (!term) return;
+    setWebLoading(true); setWebError(''); setWebResults([]); setWebSearched(true);
+    try {
+      const {data:{session:activeSession}}=await supabase.auth.getSession();
+      const response=await fetch('/api/supplier-search',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+(activeSession?.access_token||'')},
+        body:JSON.stringify({query:term})
+      });
+      const payload=await response.json();
+      if(!response.ok) throw new Error(payload.error||'Supplier search failed.');
+      setWebResults(payload.results||[]);
+    } catch(err) { setWebError(err.message||'Could not search suppliers.'); }
+    finally { setWebLoading(false); }
+  }
+
+  function purchaseMatches(result) {
+    const hay=(result.title+' '+result.content+' '+result.url).toLowerCase();
+    const terms=webQuery.toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>2);
+    return purchases.filter(p=>{
+      const prior=(p.item_description+' '+(p.specification||'')+' '+(p.suppliers?.supplier_name||'')).toLowerCase();
+      return terms.some(t=>prior.includes(t)) || (p.item_description||'').toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>2).filter(t=>hay.includes(t)).length>=2;
+    });
+  }
 
   async function addSupplier(e) {
     e.preventDefault(); setError('');
@@ -103,7 +136,7 @@ function App() {
   if (authLoading) return <div className="loading-screen">Loading Supplier Data Agent…</div>;
   if (!session) return <AuthScreen />;
 
-  const nav = [{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'suppliers',label:'Suppliers',icon:Building2},{id:'purchases',label:'Purchase register',icon:ClipboardList}];
+  const nav = [{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'suppliers',label:'Suppliers',icon:Building2},{id:'purchases',label:'Purchase register',icon:ClipboardList},{id:'websearch',label:'AI supplier search',icon:PackageSearch}];
   return <div className="app-shell">
     <aside className={mobileNav?'sidebar open':'sidebar'}><div className="sidebar-brand"><div className="brand-mark small">SD</div><div><strong>Supplier Data Agent</strong><span>PROCUREMENT DESK</span></div><button className="icon-btn mobile-close" onClick={()=>setMobileNav(false)}><X size={18}/></button></div>
       <div className="workspace-label">WORKSPACE</div>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'selected':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setQuery('');}}><n.icon size={18}/>{n.label}</button>)}
@@ -112,10 +145,11 @@ function App() {
     {mobileNav && <button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Procurement <span>/</span> {nav.find(n=>n.id===page)?.label}</div><div className="top-actions"><span className="user-email">{session.user.email}</span><button className="icon-btn" title="Refresh data" onClick={loadData}><RefreshCw size={17}/></button></div></header>
       <div className="content">
-        <div className="page-heading"><div><p className="eyebrow">SUPPLIER DATA AGENT / COIMBATORE</p><h1>{page==='overview'?'Procurement overview':page==='suppliers'?'Supplier directory':'Purchase register'}</h1><p className="muted">{page==='overview'?'A clear view of your supplier network and buying history.':page==='suppliers'?'Manage manufacturers, dealers, distributors and job-work vendors.':'Record purchases and compare your historical buying rates.'}</p></div><div className="heading-actions">{page!=='purchases'&&<button className="secondary" onClick={()=>setShowSupplier(true)}><Plus size={16}/> Add supplier</button>}{page!=='suppliers'&&<button className="primary" onClick={()=>setShowPurchase(true)}><Plus size={16}/> Add purchase</button>}</div></div>
+        <div className="page-heading"><div><p className="eyebrow">SUPPLIER DATA AGENT / COIMBATORE</p><h1>{page==='overview'?'Procurement overview':page==='suppliers'?'Supplier directory':page==='purchases'?'Purchase register':'Find suppliers across the web'}</h1><p className="muted">{page==='overview'?'A clear view of your supplier network and buying history.':page==='suppliers'?'Manage manufacturers, dealers, distributors and job-work vendors.':page==='purchases'?'Record purchases and compare your historical buying rates.':'Search public supplier webpages and compare results with your saved purchase history.'}</p></div><div className="heading-actions">{page!=='purchases'&&page!=='websearch'&&<button className="secondary" onClick={()=>setShowSupplier(true)}><Plus size={16}/> Add supplier</button>}{page!=='suppliers'&&<button className="primary" onClick={()=>setShowPurchase(true)}><Plus size={16}/> Add purchase</button>}</div></div>
         {error&&<div className="error-banner">{error}</div>}
         {page==='overview'&&<><div className="stats-grid"><Stat icon={Building2} label="Suppliers" value={suppliers.length}/><Stat icon={ClipboardList} label="Purchase entries" value={purchases.length}/><Stat icon={IndianRupee} label="Recorded spend" value={money(spend)}/><Stat icon={Clock3} label="Latest purchase" value={latest?dateLabel(latest.purchase_date):'—'}/></div><div className="two-col"><section className="panel"><div className="panel-head"><div><h2>Recent purchases</h2><p className="muted">Latest entries from your register</p></div><button className="text-btn" onClick={()=>setPage('purchases')}>View all</button></div><PurchaseTable rows={purchases.slice(0,6)}/></section><section className="panel"><div className="panel-head"><div><h2>Supplier network</h2><p className="muted">Your saved supplier directory</p></div><button className="text-btn" onClick={()=>setPage('suppliers')}>View all</button></div>{suppliers.slice(0,6).map(s=><div className="supplier-mini" key={s.id}><div className="avatar">{s.supplier_name?.slice(0,1)?.toUpperCase()}</div><div><strong>{s.supplier_name}</strong><span>{s.supplier_type||'Supplier'} · {s.city||'—'}</span></div></div>)}{!suppliers.length&&<Empty title="No suppliers yet" text="Add your first supplier to build your directory."/>}</section></div></>}
         {page==='suppliers'&&<><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search supplier, type, city or notes…"/></div><span className="result-count">{filteredSuppliers.length} suppliers</span></div><section className="panel"><div className="table-wrap"><table><thead><tr><th>SUPPLIER</th><th>TYPE</th><th>LOCATION</th><th>CONTACT</th><th>EMAIL / WEBSITE</th></tr></thead><tbody>{filteredSuppliers.map(s=><tr key={s.id}><td><strong>{s.supplier_name}</strong><small>{s.contact_person||'—'}</small></td><td><span className="type-pill">{s.supplier_type||'Other'}</span></td><td>{s.city||'—'}<small>{s.address||''}</small></td><td>{s.phone||'—'}</td><td>{s.email||s.website||'—'}</td></tr>)}</tbody></table>{!filteredSuppliers.length&&<Empty title="No matching suppliers" text="Add a supplier or change your search."/ >}</div></section></>}
+        {page==='websearch'&&<><form className="web-search-form" onSubmit={searchSuppliers}><div className="searchbox web-searchbox"><Search size={18}/><input value={webQuery} onChange={e=>setWebQuery(e.target.value)} placeholder="e.g. SS304 pipe 8 mm OD manufacturer Coimbatore"/><button className="primary" disabled={webLoading||!webQuery.trim()}>{webLoading?'Searching…':'Search web'}</button></div><p className="muted">Searches public webpages. Results include source links; availability and prices are not assumed.</p></form>{webError&&<div className="error-banner">{webError}</div>}{webLoading&&<section className="panel"><div className="loading-search"><RefreshCw size={20}/> Searching supplier webpages…</div></section>}{!webLoading&&webSearched&&!webResults.length&&!webError&&<section className="panel"><Empty title="No results returned" text="Try a broader product name, material or size."/></section>}<div className="web-results">{webResults.map((r,i)=>{const matched=purchaseMatches(r);return <article className="panel web-result" key={r.url||i}><div className="web-result-top"><div><span className="source-label">{r.domain||'Web result'}</span><h2>{r.title||'Supplier webpage'}</h2></div>{matched.length>0&&<span className="history-match">Matches purchase history</span>}</div><p>{r.content||'Open the source page for details.'}</p><a href={r.url} target="_blank" rel="noreferrer">View original webpage ↗</a>{matched.length>0&&<div className="history-panel"><strong>Related past purchases</strong>{matched.slice(0,3).map(p=><div key={p.id}>{p.item_description} · {p.specification||'No specification'} · {p.suppliers?.supplier_name||'Supplier not linked'} · {money(p.unit_rate)} / {p.unit||'unit'} · {dateLabel(p.purchase_date)}</div>)}</div>}</article>})}</div>{!webSearched&&!webLoading&&<section className="panel"><Empty title="Search for an industrial item" text="Enter a product, grade, size or process to find supplier webpages and compare your previous purchases."/></section>}<p className="search-disclaimer">Search coverage depends on public search indexing. Confirm supplier identity, specification, stock, price and suitability directly with the supplier before purchase.</p></>}
         {page==='purchases'&&<><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search item, specification, supplier, PO or invoice…"/></div><span className="result-count">{filteredPurchases.length} entries</span></div><section className="panel"><PurchaseTable rows={filteredPurchases} detailed/></section></>}
         <footer className="footer-note">Supplier Data Agent · Private procurement workspace · Prices shown in INR</footer>
       </div>
