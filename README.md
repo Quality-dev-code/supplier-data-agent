@@ -28,3 +28,5 @@ The app expects the `suppliers` and `purchases` tables created in the Supplier D
 
 ## Not yet included
 Live web supplier discovery, automatic ready-stock confirmation, maps/distance routing, file attachments, CSV export and AI API integration are later phases. The app must not imply that supplier stock or prices are verified unless a user records that verification.
+
+Deployment target: Cloudflare Pages (`supplier-data-agent.pages.dev`).
