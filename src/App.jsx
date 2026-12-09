@@ -1,0 +1,122 @@
+import { useEffect, useMemo, useState } from 'react';
+import { supabase, isSupabaseConfigured } from './lib/supabase';
+import { Search, LayoutDashboard, Building2, ClipboardList, LogOut, Plus, RefreshCw, MapPin, PackageSearch, IndianRupee, Clock3, Menu, X } from 'lucide-react';
+
+const money = (v) => v == null || v === '' ? '—' : new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(v));
+const dateLabel = (v) => v ? new Date(v).toLocaleDateString('en-IN') : '—';
+
+function AuthScreen() {
+  const [mode,setMode] = useState('login');
+  const [email,setEmail] = useState('');
+  const [password,setPassword] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState('');
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setMessage('');
+    const result = mode === 'login'
+      ? await supabase.auth.signInWithPassword({email,password})
+      : await supabase.auth.signUp({email,password});
+    setBusy(false);
+    setMessage(result.error?.message || (mode === 'signup' ? 'Account created. Check your email if confirmation is enabled, then sign in.' : 'Signed in.'));
+  }
+  return <main className="auth-shell"><section className="auth-card">
+    <div className="brand-mark">SD</div><p className="eyebrow">INDUSTRIAL PROCUREMENT WORKSPACE</p>
+    <h1>Supplier Data Agent</h1><p className="muted">Your supplier directory and purchase history, in one place.</p>
+    <div className="tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Sign in</button><button className={mode==='signup'?'active':''} onClick={()=>setMode('signup')}>Create account</button></div>
+    <form onSubmit={submit} className="stack"><label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com"/></label><label>Password<input type="password" minLength="6" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label><button className="primary full" disabled={busy}>{busy?'Please wait…':mode==='login'?'Sign in':'Create account'}</button></form>
+    {message && <p className="notice">{message}</p>}
+    <p className="tiny muted">Your records are private to your signed-in account under the database row-level security policies.</p>
+  </section></main>;
+}
+
+function App() {
+  const [session,setSession] = useState(null);
+  const [authLoading,setAuthLoading] = useState(true);
+  const [page,setPage] = useState('overview');
+  const [suppliers,setSuppliers] = useState([]);
+  const [purchases,setPurchases] = useState([]);
+  const [loading,setLoading] = useState(false);
+  const [error,setError] = useState('');
+  const [query,setQuery] = useState('');
+  const [showSupplier,setShowSupplier] = useState(false);
+  const [showPurchase,setShowPurchase] = useState(false);
+  const [mobileNav,setMobileNav] = useState(false);
+  const [supplierForm,setSupplierForm] = useState({supplier_name:'',supplier_type:'Distributor',contact_person:'',phone:'',email:'',website:'',address:'',city:'Coimbatore',state:'Tamil Nadu',pincode:'',notes:''});
+  const [purchaseForm,setPurchaseForm] = useState({supplier_id:'',purchase_date:new Date().toISOString().slice(0,10),item_description:'',specification:'',quantity:'1',unit:'Nos',unit_rate:'',gst_percent:'18',po_number:'',invoice_number:'',lead_time_days:'',remarks:''});
+
+  useEffect(()=>{
+    if (!supabase) { setAuthLoading(false); return; }
+    supabase.auth.getSession().then(({data})=>{setSession(data.session);setAuthLoading(false);});
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next)=>setSession(next));
+    return ()=>subscription.unsubscribe();
+  },[]);
+
+  async function loadData() {
+    if (!supabase || !session) return;
+    setLoading(true); setError('');
+    const [s,p] = await Promise.all([
+      supabase.from('suppliers').select('*').order('supplier_name'),
+      supabase.from('purchases').select('*, suppliers(supplier_name)').order('purchase_date',{ascending:false}).limit(500)
+    ]);
+    if (s.error) setError(s.error.message);
+    else setSuppliers(s.data || []);
+    if (p.error) setError(p.error.message);
+    else setPurchases(p.data || []);
+    setLoading(false);
+  }
+  useEffect(()=>{loadData();},[session]);
+
+  const filteredSuppliers = useMemo(()=>suppliers.filter(s=>[s.supplier_name,s.supplier_type,s.city,s.address,s.notes].join(' ').toLowerCase().includes(query.toLowerCase())),[suppliers,query]);
+  const filteredPurchases = useMemo(()=>purchases.filter(p=>[p.item_description,p.specification,p.suppliers?.supplier_name,p.po_number,p.invoice_number].join(' ').toLowerCase().includes(query.toLowerCase())),[purchases,query]);
+  const spend = purchases.reduce((n,p)=>n+Number(p.total_amount ?? Number(p.quantity||0)*Number(p.unit_rate||0)*(1+Number(p.gst_percent||0)/100)),0);
+  const latest = purchases[0];
+
+  async function addSupplier(e) {
+    e.preventDefault(); setError('');
+    const {error} = await supabase.from('suppliers').insert(supplierForm);
+    if (error) {setError(error.message);return;}
+    setShowSupplier(false); setSupplierForm({supplier_name:'',supplier_type:'Distributor',contact_person:'',phone:'',email:'',website:'',address:'',city:'Coimbatore',state:'Tamil Nadu',pincode:'',notes:''}); loadData();
+  }
+  async function addPurchase(e) {
+    e.preventDefault(); setError('');
+    const qty=Number(purchaseForm.quantity), rate=Number(purchaseForm.unit_rate), gst=Number(purchaseForm.gst_percent||0);
+    const row={...purchaseForm,supplier_id:purchaseForm.supplier_id||null,quantity:qty,unit_rate:rate,gst_percent:gst,total_amount:qty*rate*(1+gst/100),lead_time_days:purchaseForm.lead_time_days?Number(purchaseForm.lead_time_days):null};
+    const {error}=await supabase.from('purchases').insert(row);
+    if(error){setError(error.message);return;}
+    setShowPurchase(false); setPurchaseForm({supplier_id:'',purchase_date:new Date().toISOString().slice(0,10),item_description:'',specification:'',quantity:'1',unit:'Nos',unit_rate:'',gst_percent:'18',po_number:'',invoice_number:'',lead_time_days:'',remarks:''}); loadData();
+  }
+  async function signOut(){await supabase.auth.signOut();}
+
+  if (!isSupabaseConfigured) return <div className="setup-screen"><div className="setup-card"><div className="brand-mark">SD</div><p className="eyebrow">ONE-TIME SETUP REQUIRED</p><h1>Connect your Supabase project</h1><p>Add the two Vite environment variables in your Cloudflare Pages project, then trigger a new deployment.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code><p className="muted tiny">Use the Project URL and publishable (or legacy anon) key. Never use the service-role key in a browser app.</p></div></div>;
+  if (authLoading) return <div className="loading-screen">Loading Supplier Data Agent…</div>;
+  if (!session) return <AuthScreen />;
+
+  const nav = [{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'suppliers',label:'Suppliers',icon:Building2},{id:'purchases',label:'Purchase register',icon:ClipboardList}];
+  return <div className="app-shell">
+    <aside className={mobileNav?'sidebar open':'sidebar'}><div className="sidebar-brand"><div className="brand-mark small">SD</div><div><strong>Supplier Data Agent</strong><span>PROCUREMENT DESK</span></div><button className="icon-btn mobile-close" onClick={()=>setMobileNav(false)}><X size={18}/></button></div>
+      <div className="workspace-label">WORKSPACE</div>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'selected':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setQuery('');}}><n.icon size={18}/>{n.label}</button>)}
+      <div className="sidebar-bottom"><div className="location-chip"><MapPin size={15}/> Coimbatore, Tamil Nadu</div><button className="nav-link" onClick={signOut}><LogOut size={17}/> Sign out</button></div>
+    </aside>
+    {mobileNav && <button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Close navigation"/>}
+    <main className="main-area"><header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Procurement <span>/</span> {nav.find(n=>n.id===page)?.label}</div><div className="top-actions"><span className="user-email">{session.user.email}</span><button className="icon-btn" title="Refresh data" onClick={loadData}><RefreshCw size={17}/></button></div></header>
+      <div className="content">
+        <div className="page-heading"><div><p className="eyebrow">SUPPLIER DATA AGENT / COIMBATORE</p><h1>{page==='overview'?'Procurement overview':page==='suppliers'?'Supplier directory':'Purchase register'}</h1><p className="muted">{page==='overview'?'A clear view of your supplier network and buying history.':page==='suppliers'?'Manage manufacturers, dealers, distributors and job-work vendors.':'Record purchases and compare your historical buying rates.'}</p></div><div className="heading-actions">{page!=='purchases'&&<button className="secondary" onClick={()=>setShowSupplier(true)}><Plus size={16}/> Add supplier</button>}{page!=='suppliers'&&<button className="primary" onClick={()=>setShowPurchase(true)}><Plus size={16}/> Add purchase</button>}</div></div>
+        {error&&<div className="error-banner">{error}</div>}
+        {page==='overview'&&<><div className="stats-grid"><Stat icon={Building2} label="Suppliers" value={suppliers.length}/><Stat icon={ClipboardList} label="Purchase entries" value={purchases.length}/><Stat icon={IndianRupee} label="Recorded spend" value={money(spend)}/><Stat icon={Clock3} label="Latest purchase" value={latest?dateLabel(latest.purchase_date):'—'}/></div><div className="two-col"><section className="panel"><div className="panel-head"><div><h2>Recent purchases</h2><p className="muted">Latest entries from your register</p></div><button className="text-btn" onClick={()=>setPage('purchases')}>View all</button></div><PurchaseTable rows={purchases.slice(0,6)}/></section><section className="panel"><div className="panel-head"><div><h2>Supplier network</h2><p className="muted">Your saved supplier directory</p></div><button className="text-btn" onClick={()=>setPage('suppliers')}>View all</button></div>{suppliers.slice(0,6).map(s=><div className="supplier-mini" key={s.id}><div className="avatar">{s.supplier_name?.slice(0,1)?.toUpperCase()}</div><div><strong>{s.supplier_name}</strong><span>{s.supplier_type||'Supplier'} · {s.city||'—'}</span></div></div>)}{!suppliers.length&&<Empty title="No suppliers yet" text="Add your first supplier to build your directory."/>}</section></div></>}
+        {page==='suppliers'&&<><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search supplier, type, city or notes…"/></div><span className="result-count">{filteredSuppliers.length} suppliers</span></div><section className="panel"><div className="table-wrap"><table><thead><tr><th>SUPPLIER</th><th>TYPE</th><th>LOCATION</th><th>CONTACT</th><th>EMAIL / WEBSITE</th></tr></thead><tbody>{filteredSuppliers.map(s=><tr key={s.id}><td><strong>{s.supplier_name}</strong><small>{s.contact_person||'—'}</small></td><td><span className="type-pill">{s.supplier_type||'Other'}</span></td><td>{s.city||'—'}<small>{s.address||''}</small></td><td>{s.phone||'—'}</td><td>{s.email||s.website||'—'}</td></tr>)}</tbody></table>{!filteredSuppliers.length&&<Empty title="No matching suppliers" text="Add a supplier or change your search."/ >}</div></section></>}
+        {page==='purchases'&&<><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search item, specification, supplier, PO or invoice…"/></div><span className="result-count">{filteredPurchases.length} entries</span></div><section className="panel"><PurchaseTable rows={filteredPurchases} detailed/></section></>}
+        <footer className="footer-note">Supplier Data Agent · Private procurement workspace · Prices shown in INR</footer>
+      </div>
+    </main>
+    {showSupplier&&<Modal title="Add supplier" onClose={()=>setShowSupplier(false)}><form className="form-grid" onSubmit={addSupplier}><Field label="Supplier name *"><input required value={supplierForm.supplier_name} onChange={e=>setSupplierForm({...supplierForm,supplier_name:e.target.value})}/></Field><Field label="Supplier type"><select value={supplierForm.supplier_type} onChange={e=>setSupplierForm({...supplierForm,supplier_type:e.target.value})}>{['Manufacturer','Distributor','Dealer','Trader','Fabricator','Job work','Service provider','Other'].map(x=><option>{x}</option>)}</select></Field><Field label="Contact person"><input value={supplierForm.contact_person} onChange={e=>setSupplierForm({...supplierForm,contact_person:e.target.value})}/></Field><Field label="Phone"><input value={supplierForm.phone} onChange={e=>setSupplierForm({...supplierForm,phone:e.target.value})}/></Field><Field label="Email"><input type="email" value={supplierForm.email} onChange={e=>setSupplierForm({...supplierForm,email:e.target.value})}/></Field><Field label="Website"><input value={supplierForm.website} onChange={e=>setSupplierForm({...supplierForm,website:e.target.value})}/></Field><Field label="Address"><input value={supplierForm.address} onChange={e=>setSupplierForm({...supplierForm,address:e.target.value})}/></Field><Field label="City"><input value={supplierForm.city} onChange={e=>setSupplierForm({...supplierForm,city:e.target.value})}/></Field><Field label="State"><input value={supplierForm.state} onChange={e=>setSupplierForm({...supplierForm,state:e.target.value})}/></Field><Field label="PIN code"><input value={supplierForm.pincode} onChange={e=>setSupplierForm({...supplierForm,pincode:e.target.value})}/></Field><Field label="Notes" wide><textarea value={supplierForm.notes} onChange={e=>setSupplierForm({...supplierForm,notes:e.target.value})}/></Field><div className="form-actions"><button type="button" className="secondary" onClick={()=>setShowSupplier(false)}>Cancel</button><button className="primary">Save supplier</button></div></form></Modal>}
+    {showPurchase&&<Modal title="Record purchase" onClose={()=>setShowPurchase(false)}><form className="form-grid" onSubmit={addPurchase}><Field label="Item / description *" wide><input required value={purchaseForm.item_description} onChange={e=>setPurchaseForm({...purchaseForm,item_description:e.target.value})} placeholder="e.g. SS304 pipe 8 mm OD"/></Field><Field label="Specification"><input value={purchaseForm.specification} onChange={e=>setPurchaseForm({...purchaseForm,specification:e.target.value})} placeholder="Grade, size, drawing no."/></Field><Field label="Supplier"><select value={purchaseForm.supplier_id} onChange={e=>setPurchaseForm({...purchaseForm,supplier_id:e.target.value})}><option value="">Select supplier (optional)</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.supplier_name}</option>)}</select></Field><Field label="Purchase date"><input type="date" required value={purchaseForm.purchase_date} onChange={e=>setPurchaseForm({...purchaseForm,purchase_date:e.target.value})}/></Field><Field label="Quantity"><input type="number" min="0.001" step="0.001" required value={purchaseForm.quantity} onChange={e=>setPurchaseForm({...purchaseForm,quantity:e.target.value})}/></Field><Field label="Unit"><select value={purchaseForm.unit} onChange={e=>setPurchaseForm({...purchaseForm,unit:e.target.value})}>{['Nos','Kg','Metre','Set','Litre','Box','Roll','Job','Other'].map(x=><option>{x}</option>)}</select></Field><Field label="Unit rate (₹)"><input type="number" min="0" step="0.01" required value={purchaseForm.unit_rate} onChange={e=>setPurchaseForm({...purchaseForm,unit_rate:e.target.value})}/></Field><Field label="GST (%)"><input type="number" min="0" max="100" step="0.01" value={purchaseForm.gst_percent} onChange={e=>setPurchaseForm({...purchaseForm,gst_percent:e.target.value})}/></Field><Field label="PO number"><input value={purchaseForm.po_number} onChange={e=>setPurchaseForm({...purchaseForm,po_number:e.target.value})}/></Field><Field label="Invoice number"><input value={purchaseForm.invoice_number} onChange={e=>setPurchaseForm({...purchaseForm,invoice_number:e.target.value})}/></Field><Field label="Lead time (days)"><input type="number" min="0" value={purchaseForm.lead_time_days} onChange={e=>setPurchaseForm({...purchaseForm,lead_time_days:e.target.value})}/></Field><Field label="Remarks" wide><textarea value={purchaseForm.remarks} onChange={e=>setPurchaseForm({...purchaseForm,remarks:e.target.value})}/></Field><div className="form-actions"><button type="button" className="secondary" onClick={()=>setShowPurchase(false)}>Cancel</button><button className="primary">Save purchase</button></div></form></Modal>}
+  </div>;
+}
+
+function Stat({icon:Icon,label,value}){return <div className="stat-card"><div className="stat-icon"><Icon size={18}/></div><span>{label}</span><strong>{value}</strong></div>}
+function Empty({title,text}){return <div className="empty"><PackageSearch size={25}/><strong>{title}</strong><span>{text}</span></div>}
+function PurchaseTable({rows,detailed=false}){return <div className="table-wrap"><table><thead><tr><th>DATE</th><th>ITEM / SPECIFICATION</th><th>SUPPLIER</th><th>QTY</th><th>UNIT RATE</th><th>TOTAL</th>{detailed&&<th>REFERENCE</th>}</tr></thead><tbody>{rows.map(p=><tr key={p.id}><td>{dateLabel(p.purchase_date)}</td><td><strong>{p.item_description||'—'}</strong><small>{p.specification||''}</small></td><td>{p.suppliers?.supplier_name||'—'}</td><td>{p.quantity} {p.unit||''}</td><td>{money(p.unit_rate)}</td><td><strong>{money(p.total_amount)}</strong></td>{detailed&&<td>{p.po_number||p.invoice_number||'—'}</td>}</tr>)}</tbody></table>{!rows.length&&<Empty title="No purchase records" text="Record your first purchase to start building price history."/ >}</div>}
+function Modal({title,onClose,children}){return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><section className="modal"><div className="modal-head"><h2>{title}</h2><button className="icon-btn" onClick={onClose}><X/></button></div>{children}</section></div>}
+function Field({label,wide,children}){return <label className={wide?'field wide':'field'}>{label}{children}</label>}
+
+export default App;
