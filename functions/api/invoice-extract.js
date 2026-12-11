@@ -48,7 +48,18 @@ NON-NEGOTIABLE ITEM RULES:
     item_description:{type:'STRING'},specification:{type:'STRING'},hsn_sac:{type:'STRING'},quantity:{type:'NUMBER'},unit:{type:'STRING'},unit_rate:{type:'NUMBER'},gst_percent:{type:'NUMBER'},line_amount:{type:'NUMBER'},confidence:{type:'STRING',enum:['high','medium','low']},source_text:{type:'STRING'}
    },required:['item_description','specification','hsn_sac','quantity','unit','unit_rate','gst_percent','line_amount','confidence','source_text']}}
   },required:['supplier_name','invoice_number','invoice_date','currency','page_count','warnings','items']};
-  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},{inlineData:{mimeType:mime,data}}]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:12000}})});
+  const geminiUrl='https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
+  const geminiBody=JSON.stringify({contents:[{role:'user',parts:[{text:prompt},{inlineData:{mimeType:mime,data}}]}],generationConfig:{responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:12000}});
+  let response;
+  // Gemini can briefly return 503 while its serving capacity is busy. Retry
+  // transient server failures twice; do not retry auth, validation or quota errors.
+  for(let attempt=0;attempt<3;attempt++){
+   response=await fetch(geminiUrl,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:geminiBody});
+   if(response.ok||![502,503,504].includes(response.status)||attempt===2)break;
+   const delay=1200*(attempt+1);
+   console.warn('Gemini transient HTTP '+response.status+'; retrying attempt '+(attempt+2)+' after '+delay+'ms');
+   await new Promise(resolve=>setTimeout(resolve,delay));
+  }
   if(!response.ok){
    const detail=(await response.text()).slice(0,1800);console.error('Gemini API error',response.status,detail);
    if(response.status===401||response.status===403)return json({error:'Gemini API key is invalid or lacks API access. Check the Cloudflare GEMINI_API_KEY secret.'},503);
