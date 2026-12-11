@@ -23,10 +23,6 @@ export async function onRequestPost({ request, env }) {
     });
     if (!userResponse.ok) return json({ error: "Your session has expired. Please sign in again." }, 401);
 
-    if (!env.TAVILY_API_KEY) {
-      return json({ error: "Web search is not connected yet. Add the free Tavily API key as TAVILY_API_KEY in Cloudflare Pages settings." }, 503);
-    }
-
     const body = await request.json();
     const query = typeof body.query === "string" ? body.query.trim() : "";
     if (query.length < 2 || query.length > 200) return json({ error: "Enter a search term between 2 and 200 characters." }, 400);
@@ -38,11 +34,14 @@ export async function onRequestPost({ request, env }) {
     const searchPayloads = await Promise.all(searchQueries.map(async (searchQuery) => {
       const response = await fetch("https://api.tavily.com/search", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(env.TAVILY_API_KEY ? {} : { "X-Tavily-Access-Mode": "keyless" })
+        },
         body: JSON.stringify({
-          api_key: env.TAVILY_API_KEY,
+          ...(env.TAVILY_API_KEY ? { api_key: env.TAVILY_API_KEY } : {}),
           query: searchQuery,
-          search_depth: "basic",
+          search_depth: "advanced",
           topic: "general",
           max_results: 10,
           include_answer: false,
@@ -77,7 +76,7 @@ export async function onRequestPost({ request, env }) {
       return local(b.title + " " + b.content) - local(a.title + " " + a.content);
     }).slice(0,18);
 
-    return json({ query, results, result_count: results.length, provider: "Tavily web search", local_priority: "Coimbatore, Tamil Nadu" });
+    return json({ query, results, result_count: results.length, provider: "Tavily web search", access_mode: env.TAVILY_API_KEY ? "authenticated" : "keyless (rate-limited)", local_priority: "Coimbatore, Tamil Nadu" });
   } catch (error) {
     console.error("Supplier search failed", error);
     return json({ error: "An unexpected error occurred while searching. Please try again." }, 500);
