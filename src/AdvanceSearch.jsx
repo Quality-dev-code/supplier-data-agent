@@ -50,16 +50,17 @@ export default function AdvanceSearch({session}){
     if(ext==='bmp')throw new Error('For Gemini Vision, upload JPG, PNG or WEBP (BMP is not supported).');
     const rows=await geminiImage(f,session,setProgress);setLines(rows);setExtractMode('Gemini Vision');
     if(!rows.length)setError('Gemini could not identify a clear item or specification. Try a sharper image or crop the drawing table.');
+    else {setProgress('Product identified. Searching supplier websites in '+city+', '+country+'…');await search(rows);}
    }else{
     const t=await readFile(f,setProgress),rows=candidates(t);setLines(rows);setExtractMode('Document text / OCR');
     if(!rows.length)setError('No readable BOM items found. Try a clearer scan or a text-based drawing.');
    }
   }catch(x){setError(x.message||'File could not be read.');}finally{setBusy(false);setProgress('');}
  }
- async function search(){
-  if(!lines.length)return;setBusy(true);setError('');
+ async function search(rowsToSearch=lines){
+  if(!rowsToSearch.length)return;setBusy(true);setError('');
   try{
-   const r=await fetch('/api/advance-search',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(session?.access_token||'')},body:JSON.stringify({items:lines.map(x=>x.text),city,country})});
+   const r=await fetch('/api/advance-search',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(session?.access_token||'')},body:JSON.stringify({items:rowsToSearch.map(x=>x.text),city,country})});
    const d=await r.json();if(!r.ok)throw new Error(d.error||'Search failed');setGroups(d.groups||[]);
   }catch(x){setError(x.message||'Search failed');}finally{setBusy(false);}
  }
