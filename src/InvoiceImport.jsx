@@ -87,7 +87,7 @@ async function invoiceText(file,setStatus){
   setStatus('Reading invoice image…');const w=await createWorker('eng');
   try{
    const {data}=await w.recognize(file,{}, {tessjs_create_tsv:true});
-   const words=(data.words||[]).filter(x=>x.text?.trim()).map(x=>({text:x.text.trim(),x:x.bbox.x0,y:Infinity-x.bbox.y0}));
+   const words=(data.words||[]).filter(x=>x.text?.trim()).map(x=>({text:x.text.trim(),x:x.bbox.x0,y:-x.bbox.y0}));
    return {text:data.text,items:buildRowsFromPositioned(words)};
   }finally{await w.terminate();}
  }
