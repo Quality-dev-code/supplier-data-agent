@@ -9,74 +9,112 @@ const num=v=>{const n=Number(String(v??'').replace(/,/g,''));return Number.isFin
 const dateISO=(d,m,y)=>{let yy=Number(y);if(yy<100)yy+=2000;return yy+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')};
 
 function norm(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
-function money(s){const n=Number(String(s||'').replace(/[₹, ]/g,''));return Number.isFinite(n)?n:null;}
+function money(s){const cleaned=String(s??'').replace(/[₹, ]/g,'');if(!/^-?\d+(?:\.\d+)?$/.test(cleaned))return null;const n=Number(cleaned);return Number.isFinite(n)?n:null;}
 function parseDate(raw){
- const m=String(raw||'').match(/(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{2,4})/);
- if(!m)return '';
- let a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=2000;
- // Indian invoices normally use DD-MM-YYYY.
+ const m=String(raw||'').match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+ if(!m)return '';let a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=2000;
  const d=new Date(y,b-1,a);return d.getFullYear()===y&&d.getMonth()===b-1&&d.getDate()===a?dateISO(a,b,y):'';
 }
 function headerKind(s){
  const t=norm(s);
- if(/description|particular|item name|product name|goods description/.test(t))return 'desc';
- if(/hsn|sac/.test(t))return 'hsn';
- if(/quantity|qty/.test(t))return 'qty';
- if(/unit|uom|nos|units/.test(t))return 'unit';
- if(/rate|price per|unit price/.test(t))return 'rate';
- if(/amount|value|total/.test(t))return 'amount';
- if(/gst|tax/.test(t))return 'gst';
+ if(/^(description|desc|particulars?|item description|product description|goods description|item name|product name)$/.test(t))return 'desc';
+ if(/^(hsn|hsn code|sac|sac code)$/.test(t))return 'hsn';
+ if(/^(quantity|qty|qnty)$/.test(t))return 'qty';
+ if(/^(unit|uom|units?)$/.test(t))return 'unit';
+ if(/^(rate|unit rate|price|unit price|rate per unit)$/.test(t))return 'rate';
+ if(/^(amount|value|net amount|taxable amount|total amount)$/.test(t))return 'amount';
+ if(/^(gst|gst percent|gst percentage|tax|tax percent|tax rate)$/.test(t))return 'gst';
  return '';
 }
-function buildRowsFromPositioned(words){
- // Each word carries x/y and a text fragment. First locate a genuine item-table header.
+function splitPdfItems(items){
+ const out=[];
+ for(const it of items.filter(x=>x.str?.trim())){
+  const parts=it.str.trim().split(/\s+/);const width=Number(it.width)||parts.join(' ').length*3;
+  const total=parts.reduce((n,p)=>n+p.length,0)+Math.max(0,parts.length-1);
+  let x=it.transform?.[4]||0;
+  for(const p of parts){const w=width*(p.length+1)/Math.max(1,total);out.push({text:p,x,y:it.transform?.[5]||0});x+=w;}
+ }
+ return out;
+}
+function groupLines(words,tolerance=4){
  const lines=[];
- for(const w of words){let l=lines.find(x=>Math.abs(x.y-w.y)<=4);if(!l){l={y:w.y,words:[]};lines.push(l);}l.words.push(w);}
- lines.sort((a,b)=>b.y-a.y);
+ for(const w of [...words].sort((a,b)=>b.y-a.y||a.x-b.x)){
+  let line=lines.find(l=>Math.abs(l.y-w.y)<=tolerance);
+  if(!line){line={y:w.y,words:[]};lines.push(line);}
+  line.words.push(w);
+ }
+ return lines.map(l=>({...l,words:l.words.sort((a,b)=>a.x-b.x)})).sort((a,b)=>b.y-a.y);
+}
+function rowsFromTextLines(text){
+ const lines=String(text||'').split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+ let h=-1;
+ for(let i=0;i<lines.length;i++){
+  const n=norm(lines[i]);
+  if(/(description|particulars|item name|product name)/.test(n)&&/(qty|quantity)/.test(n)&&/(rate|price)/.test(n)){h=i;break;}
+ }
+ if(h<0)return [];
+ const out=[];
+ for(const line of lines.slice(h+1)){
+  if(/^(grand\s+)?total\b|^subtotal\b|^taxable value\b|^cgst\b|^sgst\b|^igst\b|^round off\b|amount in words/i.test(line))break;
+  const nums=[...line.matchAll(/(?:₹\s*)?(\d[\d,]*(?:\.\d{1,3})?)/g)];
+  if(nums.length<2)continue;
+  const tail=nums.slice(-4).map(m=>money(m[1]));
+  const qty=tail.length>=3?tail[tail.length-3]:1;
+  const rate=tail.length>=2?tail[tail.length-2]:tail[tail.length-1];
+  const amount=tail[tail.length-1];
+  const desc=line.slice(0,nums[Math.max(0,nums.length-(tail.length>=3?3:2))]?.index??0).replace(/^\s*\d+[.)]?\s*/,'').trim();
+  if(desc.length<3||qty===null||rate===null||qty<=0||rate<0)continue;
+  if(/^(sl|s no|sr no|description|particulars|item|total)$/i.test(desc))continue;
+  out.push({item_description:desc.slice(0,220),specification:'',quantity:qty,unit:'Nos',unit_rate:rate,gst_percent:0,_amount:amount});
+ }
+ return out;
+}
+function buildRowsFromPositioned(words){
+ const lines=groupLines(words);
  let headerIndex=-1,columns=[];
  for(let i=0;i<lines.length;i++){
   const found=[];
   for(const w of lines[i].words){const k=headerKind(w.text);if(k&&!found.some(x=>x.kind===k))found.push({kind:k,x:w.x});}
-  if(found.some(x=>x.kind==='desc')&&found.some(x=>x.kind==='qty')&&found.some(x=>x.kind==='rate')&&(found.some(x=>x.kind==='amount')||found.length>=4)){headerIndex=i;columns=found.sort((a,b)=>a.x-b.x);break;}
+  const kinds=new Set(found.map(x=>x.kind));
+  if(kinds.has('desc')&&kinds.has('qty')&&kinds.has('rate')){headerIndex=i;columns=found.sort((a,b)=>a.x-b.x);break;}
  }
  if(headerIndex<0)return [];
  const boundaries=columns.map((c,i)=>({kind:c.kind,left:i===0?-Infinity:(columns[i-1].x+c.x)/2,right:i===columns.length-1?Infinity:(c.x+columns[i+1].x)/2}));
  const output=[];
  for(const line of lines.slice(headerIndex+1)){
   const text=line.words.map(w=>w.text).join(' ').trim();
-  if(/^(?:grand\s+)?total\b|subtotal|taxable value|cgst|sgst|igst|round off|amount in words|bank details/i.test(text))break;
+  if(/^(?:grand\s+)?total\b|^subtotal\b|taxable value|^cgst\b|^sgst\b|^igst\b|round off|amount in words|bank details/i.test(text))break;
   const cells={};
   for(const w of line.words){const c=boundaries.find(x=>w.x>=x.left&&w.x<x.right);if(c)cells[c.kind]=(cells[c.kind]?(cells[c.kind]+' '):'')+w.text;}
-  const desc=(cells.desc||'').replace(/^\\d+[.)]?\\s*/,'').trim();
+  const desc=(cells.desc||'').replace(/^\d+[.)]?\s*/,'').trim();
   const qty=money(cells.qty),rate=money(cells.rate),amount=money(cells.amount),gst=money(cells.gst);
   if(desc.length<3||qty===null||rate===null||qty<=0||rate<0)continue;
   if(/^(sl|s no|sr no|description|particulars|item|total)$/i.test(desc))continue;
-  output.push({item_description:desc.slice(0,220),specification:cells.hsn||'',quantity:qty,unit:(cells.unit||'Nos').trim().slice(0,20),unit_rate:rate,gst_percent:gst??0,_amount:amount});
+  output.push({item_description:desc.slice(0,220),specification:(cells.hsn||'').trim(),quantity:qty,unit:(cells.unit||'Nos').trim().slice(0,20),unit_rate:rate,gst_percent:gst??0,_amount:amount});
  }
  return output;
 }
 async function readPdf(file,setStatus){
- const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
- const pages=[];let words=[],allText='';
+ const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;const pages=[];let allText='';
  for(let i=1;i<=pdf.numPages;i++){
   setStatus('Reading invoice page '+i+' / '+pdf.numPages);
   const page=await pdf.getPage(i),content=await page.getTextContent();
-  const pageWords=content.items.filter(x=>x.str?.trim()).map(x=>({text:x.str.trim(),x:x.transform?.[4]||0,y:x.transform?.[5]||0}));
-  allText+='\\n'+pageWords.map(x=>x.text).join(' ');
+  const pageWords=splitPdfItems(content.items);let pageText=pageWords.map(x=>x.text).join(' ');
   let found=buildRowsFromPositioned(pageWords);
   if(!found.length){
    const viewport=page.getViewport({scale:2}),canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;
    await page.render({canvas,canvasContext:canvas.getContext('2d'),viewport}).promise;
    const worker=await createWorker('eng');
    try{
-    const {data}=await worker.recognize(canvas,{},{tessjs_create_tsv:true});
-    const ocrWords=(data.words||[]).filter(w=>w.text?.trim()).map(w=>({text:w.text.trim(),x:w.bbox.x0,y:canvas.height-w.bbox.y0}));
+    const {data}=await worker.recognize(canvas);
+    pageText=data.text||pageText;
+    const ocrWords=(data.words||[]).filter(w=>w.text?.trim()).map(w=>({text:w.text.trim(),x:w.bbox.x0,y:canvas.height-w.bbox.y1}));
     found=buildRowsFromPositioned(ocrWords);
-    allText+='\\n'+data.text;
+    if(!found.length)found=rowsFromTextLines(data.text);
    }finally{await worker.terminate();}
   }
-  pages.push(...found);
-  words.push(...pageWords);
+  if(!found.length)found=rowsFromTextLines(pageText);
+  pages.push(...found);allText+='\n'+pageText;
  }
  return {text:allText,items:pages};
 }
@@ -85,11 +123,8 @@ async function invoiceText(file,setStatus){
  if(ext==='pdf')return await readPdf(file,setStatus);
  if(['png','jpg','jpeg','webp','bmp'].includes(ext)){
   setStatus('Reading invoice image…');const w=await createWorker('eng');
-  try{
-   const {data}=await w.recognize(file,{}, {tessjs_create_tsv:true});
-   const words=(data.words||[]).filter(x=>x.text?.trim()).map(x=>({text:x.text.trim(),x:x.bbox.x0,y:-x.bbox.y0}));
-   return {text:data.text,items:buildRowsFromPositioned(words)};
-  }finally{await w.terminate();}
+  try{const {data}=await w.recognize(file);const words=(data.words||[]).filter(x=>x.text?.trim()).map(x=>({text:x.text.trim(),x:x.bbox.x0,y:-x.bbox.y1}));let items=buildRowsFromPositioned(words);if(!items.length)items=rowsFromTextLines(data.text);return {text:data.text||'',items};}
+  finally{await w.terminate();}
  }
  throw new Error('Upload a PDF, JPG, PNG, WEBP or BMP invoice.');
 }
