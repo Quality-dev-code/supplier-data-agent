@@ -71,7 +71,15 @@ function App() {
     setLoading(true); setError('');
     const [s,p] = await Promise.all([
       supabase.from('suppliers').select('*').order('supplier_name'),
-      supabase.from('purchases').select('*, suppliers(supplier_name)').order('purchase_date',{ascending:false}).limit(500)
+      (async () => {
+        const all = [];
+        for (let offset = 0; ; offset += 500) {
+          const page = await supabase.from('purchases').select('*, suppliers(supplier_name)').order('purchase_date',{ascending:false}).range(offset, offset + 499);
+          if (page.error) return page;
+          all.push(...(page.data || []));
+          if (!page.data || page.data.length < 500) return {data:all,error:null};
+        }
+      })()
     ]);
     if (s.error) setError(s.error.message);
     else setSuppliers(s.data || []);
@@ -106,8 +114,8 @@ function App() {
   }
 
   const familiarSuppliers = useMemo(() => {
-    const normalize = (value) => String(value || '').toLowerCase().replace(/(\\d)\\s+(mm|cm|inch|in)\\b/g,'$1$2').replace(/[^a-z0-9]+/g,' ').trim();
-    const terms = normalize(webQuery).split(/\\s+/).filter(t => t.length > 1);
+    const normalize = (value) => String(value || '').toLowerCase().replace(/(\d)\s+(mm|cm|inch|in)\b/g,'$1$2').replace(/[^a-z0-9]+/g,' ').trim();
+    const terms = normalize(webQuery).split(/\s+/).filter(t => t.length > 1);
     if (!terms.length) return [];
     return suppliers.map(s => {
       const supplierText = normalize([s.supplier_name,s.supplier_type,s.city,s.address,s.notes].join(' '));
