@@ -15,11 +15,17 @@ function AuthScreen() {
   const [message,setMessage] = useState('');
   async function submit(e) {
     e.preventDefault(); setBusy(true); setMessage('');
-    const result = mode === 'login'
-      ? await supabase.auth.signInWithPassword({email,password})
-      : await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}});
-    setBusy(false);
-    setMessage(result.error?.message || (mode === 'signup' ? 'Account created. Check your email if confirmation is enabled, then sign in.' : 'Signed in.'));
+    try {
+      const result = mode === 'login'
+        ? await supabase.auth.signInWithPassword({email,password})
+        : await supabase.auth.signUp({email,password,options:{emailRedirectTo:window.location.origin}});
+      if (result.error) throw result.error;
+      setMessage(mode === 'signup' ? 'Account created. Check your email if confirmation is enabled, then sign in.' : 'Signed in.');
+    } catch (err) {
+      setMessage(err?.message || 'Authentication failed. Please check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
   }
   return <main className="auth-shell"><section className="auth-card">
     <div className="brand-mark">SD</div><p className="eyebrow">INDUSTRIAL PROCUREMENT WORKSPACE</p>
