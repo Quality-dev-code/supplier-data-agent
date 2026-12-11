@@ -19,3 +19,6 @@
 .history-entry>strong{display:block;margin-bottom:8px}
 .history-entry p{margin:6px 0;font-size:13px;overflow-wrap:anywhere}
 @media(max-width:760px){.filter-toolbar .searchbox{flex-basis:100%}.filter-select{max-width:100%;flex:1}.row-actions{flex-direction:column;gap:2px}}
+
+/* Advance AI Search */
+.upload-drop{min-height:145px;border:1.5px dashed #b8c9b9;border-radius:12px;background:#f8faf7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#42664a;cursor:pointer;text-align:center;padding:20px}.upload-drop span{font-size:11px;color:#839087}.upload-drop input{max-width:250px;font-size:11px}.advance-filters{display:flex;gap:12px;margin-top:15px;flex-wrap:wrap}.advance-filters label{display:grid;gap:5px;font-size:11px;color:#66756b}.advance-filters input,.extracted-edit{border:1px solid #dfe7df;border-radius:7px;padding:9px;font:inherit;color:#27372e}.advance-filters input{min-width:190px}.extracted-edit{width:100%;min-width:280px}.advance-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:15px}.advance-group{margin-top:15px}.advance-group table{min-width:760px}.advance-group a{color:#426d46;font-weight:700;text-decoration:none;font-size:11px}
