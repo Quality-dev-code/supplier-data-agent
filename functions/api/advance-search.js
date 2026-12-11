@@ -8,11 +8,11 @@ export async function onRequestPost({request,env}){
   if(!base||!key)return json({error:'Backend configuration is incomplete.'},503);
   const auth=await fetch(base+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+token}});
   if(!auth.ok)return json({error:'Session expired. Sign in again.'},401);
-  const body=await request.json(),items=Array.isArray(body.items)?body.items.map(x=>String(x).trim()).filter(x=>x.length>2&&x.length<500).slice(0,40):[];
+  const body=await request.json(),items=Array.isArray(body.items)?body.items.map(x=>String(x).trim()).filter(x=>x.length>2&&x.length<500).slice(0,12):[];
   if(!items.length)return json({error:'No valid BOM lines.'},400);
   const city=String(body.city||'Coimbatore').slice(0,80),country=String(body.country||'India').slice(0,80);
   const groups=await Promise.all(items.map(async item=>{
-   const queries=[item+' manufacturer supplier dealer '+city+' '+country,'buy '+item+' supplier '+city+' '+country,item+' manufacturer distributor India'];
+   const queries=[item+' manufacturer supplier dealer '+city+' '+country,item+' manufacturer distributor India'];
    const payloads=await Promise.all(queries.map(async query=>{
     const r=await fetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',...(env.TAVILY_API_KEY?{}:{'X-Tavily-Access-Mode':'keyless'})},body:JSON.stringify({...(env.TAVILY_API_KEY?{api_key:env.TAVILY_API_KEY}:{}),query,search_depth:'advanced',topic:'general',max_results:8,include_answer:false,include_raw_content:false})});
     if(!r.ok){console.error('Tavily error',r.status,(await r.text()).slice(0,250));throw new Error('Search provider error');}return r.json();
