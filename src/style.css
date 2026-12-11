@@ -47,3 +47,43 @@ table tbody tr:hover{background:#fafcf9}
 .modal{border:1px solid #e4ebe5;border-radius:16px;box-shadow:0 24px 80px #10231f35}
 .upload-drop{background:linear-gradient(135deg,#f8fbf8,#f1f6f1);border-color:#a9c0ad}
 @media(max-width:760px){.panel{padding:14px}.content{padding-top:20px}}
+
+
+/* SD brand system — refined production interface */
+:root{--brand:#123f91;--brand-strong:#0b2d68;--accent:#f28a18;--ink:#17263d;--line:#e4eaf2;--muted:#718096}
+body{background:#f5f7fb;color:var(--ink);font-family:'DM Sans',sans-serif}
+.sidebar{background:linear-gradient(165deg,#0c2856 0%,#102f68 56%,#0c244d 100%);border-right:1px solid #193d75}
+.brand-mark{background:linear-gradient(145deg,#1479df,#0a2e70);color:#fff;border:1px solid #ffffff35;box-shadow:0 5px 16px #061c4533}
+.brand-mark.small{background:linear-gradient(145deg,#1687e8,#0a2c68)}
+.nav-link{border-radius:10px;color:#c3d1e6;padding:12px 13px}
+.nav-link:hover,.nav-link.selected{background:#ffffff16;color:#fff;box-shadow:inset 3px 0 #f59a24}
+.workspace-label,.sidebar-brand span{color:#93aed2}
+.location-chip{border-color:#ffffff20;color:#d3def0}
+.main-area{background:#f5f7fb}
+.topbar{height:70px;border-color:#e6ebf3;box-shadow:0 3px 14px #1a31500a}
+.content{padding-top:34px}
+.page-heading h1{color:#142b50;letter-spacing:-.8px}
+.eyebrow{color:#4774ae}
+.panel,.stat-card{border:1px solid #e5eaf2;border-radius:15px;box-shadow:0 7px 24px #17365d08}
+.panel{padding:21px}
+.stat-card{background:linear-gradient(145deg,#fff,#fbfcff);padding:21px}
+.stat-icon{background:#eaf2fc;color:#1556a4;border:1px solid #dce9f9}
+.primary{background:linear-gradient(110deg,#154b9a,#0e3678);box-shadow:0 4px 12px #123f9124;transition:transform .16s ease,box-shadow .16s ease}
+.primary:hover{background:linear-gradient(110deg,#1c5bb2,#123f91);box-shadow:0 7px 16px #123f9130;transform:translateY(-1px)}
+.secondary{background:#edf2f9;border:1px solid #dce5f1;color:#24476f}
+.secondary:hover{background:#e4edf8}
+.text-btn{color:#1b5aa2}
+.type-pill{background:#edf4ff;color:#285b97}
+.searchbox,.field input,.field select,.field textarea,.stack input,.filter-select,.advance-filters input,.extracted-edit{border-color:#dce4ef;border-radius:9px}
+.searchbox:focus-within{border-color:#5d8ec9;box-shadow:0 0 0 3px #2b6cb014}
+input:focus,select:focus,textarea:focus{outline:2px solid #2b6cb02b;outline-offset:1px}
+table th{background:#f5f8fc;color:#647895;border-bottom-color:#e5ebf4}
+table td{border-bottom-color:#edf1f6;color:#50627b}
+table tbody tr:hover{background:#f8fbff}
+.modal{border-color:#e1e8f2;box-shadow:0 28px 90px #0d23413d}
+.upload-drop{border-color:#9bb9dd;background:linear-gradient(135deg,#f8fbff,#eef5fd);color:#24578f;border-radius:14px}
+.upload-drop:hover{border-color:#4c83c1;background:#f0f6ff}
+.error-banner{border:1px solid #f3d0ca}
+.notice{border:1px solid #d9e9d4}
+.footer-note{color:#91a0b4}
+@media(max-width:700px){.content{padding-top:22px}.panel{padding:15px}.page-heading{border-bottom:1px solid #e5eaf2;padding-bottom:17px}}
