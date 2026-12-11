@@ -48,7 +48,7 @@ NON-NEGOTIABLE ITEM RULES:
     item_description:{type:'STRING'},specification:{type:'STRING'},hsn_sac:{type:'STRING'},quantity:{type:'NUMBER'},unit:{type:'STRING'},unit_rate:{type:'NUMBER'},gst_percent:{type:'NUMBER'},line_amount:{type:'NUMBER'},confidence:{type:'STRING',enum:['high','medium','low']},source_text:{type:'STRING'}
    },required:['item_description','specification','hsn_sac','quantity','unit','unit_rate','gst_percent','line_amount','confidence','source_text']}}
   },required:['supplier_name','invoice_number','invoice_date','currency','page_count','warnings','items']};
-  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.7-flash:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},{inlineData:{mimeType:mime,data}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:12000}})});
+  const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt},{inlineData:{mimeType:mime,data}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',responseSchema:schema,maxOutputTokens:12000}})});
   if(!response.ok){
    const detail=(await response.text()).slice(0,700);console.error('Gemini API error',response.status,detail);
    if(response.status===401||response.status===403)return json({error:'Gemini API key is invalid or lacks API access. Check the Cloudflare GEMINI_API_KEY secret.'},503);
@@ -58,6 +58,6 @@ NON-NEGOTIABLE ITEM RULES:
   const result=await response.json(),text=result.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
   if(!text)return json({error:'Gemini returned no extraction. Try a clearer scan or smaller PDF.'},502);
   let parsed;try{parsed=JSON.parse(text);}catch{console.error('Gemini returned invalid JSON');return json({error:'Gemini returned an unreadable result. Please retry.'},502);}
-  return json({invoice:normalise(parsed),model:'Gemini 3.7 Flash'});
+  return json({invoice:normalise(parsed),model:'Gemini 3.8 Flash'});
  }catch(e){console.error('Invoice extraction error',e);return json({error:'Invoice analysis failed unexpectedly. Please retry.'},500);}
 }
