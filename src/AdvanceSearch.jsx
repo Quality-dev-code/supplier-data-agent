@@ -6,10 +6,10 @@ import {createWorker} from 'tesseract.js';
 import {FileUp,Search,RefreshCw,Sparkles,Image as ImageIcon} from 'lucide-react';
 pdfjs.GlobalWorkerOptions.workerSrc=new URL('pdfjs-dist/build/pdf.worker.min.mjs',import.meta.url).toString();
 const accept='.pdf,.docx,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp,.bmp';
-const tidy=s=>String(s||'').replace(/\\s+/g,' ').trim();
+const tidy=s=>String(s||'').replace(/\s+/g,' ').trim();
 function candidates(text){
- const lines=String(text||'').split(/[\\n\\r]+/).map(tidy).filter(x=>x.length>2);
- const relevant=lines.filter(x=>/(pipe|tube|elbow|bend|tee|reducer|flange|valve|fitting|sheet|plate|bar|rod|angle|channel|screw|bolt|nut|washer|hose|cable|wire|motor|pump|bearing|bracket|assy|assembly|item|material|qty|quantity|ss ?\\d{3}|\\b\\d+\\s*(mm|inch|in\\b|["”]))/i.test(x));
+ const lines=String(text||'').split(/[\n\r]+/).map(tidy).filter(x=>x.length>2);
+ const relevant=lines.filter(x=>/(pipe|tube|elbow|bend|tee|reducer|flange|valve|fitting|sheet|plate|bar|rod|angle|channel|screw|bolt|nut|washer|hose|cable|wire|motor|pump|bearing|bracket|assy|assembly|item|material|qty|quantity|ss ?\d{3}|\b\d+\s*(mm|inch|in\b|["”]))/i.test(x));
  return [...new Set(relevant.length?relevant:lines)].slice(0,60).map((x,i)=>({id:i+1,text:x,source:'Document text / OCR'}));
 }
 function base64(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result||'').split(',')[1]||'');r.onerror=()=>no(new Error('Could not read image file.'));r.readAsDataURL(file);});}
@@ -33,11 +33,11 @@ async function readFile(f,progress){
     await page.render({canvas,canvasContext:canvas.getContext('2d'),viewport:vp}).promise;
     const w=await createWorker('eng');text=(await w.recognize(canvas)).data.text;await w.terminate();
    }
-   out.push('PAGE '+n+'\\n'+text);
-  }return out.join('\\n');
+   out.push('PAGE '+n+'\n'+text);
+  }return out.join('\n');
  }
  if(ext==='docx')return (await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;
- if(['xlsx','xls','csv'].includes(ext)){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});return wb.SheetNames.map(n=>'SHEET '+n+'\\n'+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\\n');}
+ if(['xlsx','xls','csv'].includes(ext)){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});return wb.SheetNames.map(n=>'SHEET '+n+'\n'+XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n');}
  throw new Error('Unsupported file type. Upload PDF, DOCX, Excel, CSV or an image.');
 }
 export default function AdvanceSearch({session}){
