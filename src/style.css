@@ -22,3 +22,28 @@
 
 /* Advance AI Search */
 .upload-drop{min-height:145px;border:1.5px dashed #b8c9b9;border-radius:12px;background:#f8faf7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#42664a;cursor:pointer;text-align:center;padding:20px}.upload-drop span{font-size:11px;color:#839087}.upload-drop input{max-width:250px;font-size:11px}.advance-filters{display:flex;gap:12px;margin-top:15px;flex-wrap:wrap}.advance-filters label{display:grid;gap:5px;font-size:11px;color:#66756b}.advance-filters input,.extracted-edit{border:1px solid #dfe7df;border-radius:7px;padding:9px;font:inherit;color:#27372e}.advance-filters input{min-width:190px}.extracted-edit{width:100%;min-width:280px}.advance-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:15px}.advance-group{margin-top:15px}.advance-group table{min-width:760px}.advance-group a{color:#426d46;font-weight:700;text-decoration:none;font-size:11px}
+
+/* Professional procurement workspace refinements */
+:root{--brand:#173b30;--ink:#17251f;--line:#e5ebe6;--danger:#b42318}
+body{background:#f3f6f3;color:var(--ink)}
+.sidebar{background:linear-gradient(180deg,#102820 0%,#142f26 100%);box-shadow:8px 0 28px #10231f0d}
+.nav-link{transition:background .18s ease,color .18s ease,transform .18s ease}
+.nav-link:hover{transform:translateX(2px)}
+.topbar{box-shadow:0 2px 12px #17251f05}
+.content{padding-top:32px}
+.page-heading{padding-bottom:20px;border-bottom:1px solid #e6ece7}
+.panel,.stat-card{border:1px solid #e6ece7;border-radius:14px;box-shadow:0 5px 22px #17251f07}
+.panel{padding:20px}
+.stat-card{padding:20px;background:linear-gradient(145deg,#fff,#fbfcfb)}
+.stat-icon{border-radius:10px;background:#edf4ee;color:#28563e}
+.primary{background:#173b30;box-shadow:0 3px 8px #173b301a}
+.primary:hover{background:#245342;transform:translateY(-1px)}
+.secondary{border:1px solid #dfe8e0}
+table th{background:#f7f9f7;color:#738078;font-size:10px;letter-spacing:.7px}
+table tbody tr:hover{background:#fafcf9}
+.danger-text{color:#b42318!important;display:inline-flex;align-items:center;gap:4px}
+.danger-text:hover{color:#8f1b13!important;background:#fff1f0}
+.type-pill{background:#edf4ee;color:#315b40}
+.modal{border:1px solid #e4ebe5;border-radius:16px;box-shadow:0 24px 80px #10231f35}
+.upload-drop{background:linear-gradient(135deg,#f8fbf8,#f1f6f1);border-color:#a9c0ad}
+@media(max-width:760px){.panel{padding:14px}.content{padding-top:20px}}
