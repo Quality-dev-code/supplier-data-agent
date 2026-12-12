@@ -21,9 +21,9 @@ export default function InvoiceImport({suppliers,onImported}){
    const result=await r.json();if(!r.ok)throw new Error(result.error||'Gemini invoice analysis failed.');
    const x=result.invoice||{};setSupplier(x.supplier_name||'');setInvoice(x.invoice_number||'');setDate(dateValue(x.invoice_date)||new Date().toISOString().slice(0,10));setCurrency(x.currency||'INR');
    const extracted=(x.items||[]).map(v=>({item_description:String(v.item_description||'').trim(),specification:String(v.specification||v.hsn_sac||''),quantity:num(v.quantity),unit:String(v.unit||'Nos'),unit_rate:num(v.unit_rate),gst_percent:num(v.gst_percent),line_amount:num(v.line_amount),confidence:v.confidence||'medium',source_text:v.source_text||''})).filter(v=>v.item_description.length>1);
-   setRows(extracted);setAnalysis({model:result.model||'Gemini',warnings:x.warnings||[],page_count:x.page_count});
+   setRows(extracted);setAnalysis({model:result.model||'Gemini',warnings:x.warnings||[],page_count:x.page_count});setFile(null);
    if(!extracted.length)setError('Gemini could not identify reliable item rows. No GST or summary rows were added. You can add rows manually.');
-  }catch(x){setError(x.message||'Invoice analysis failed.');}finally{setBusy(false);setStatus('');}
+  }catch(x){setError(x.message||'Invoice analysis failed.');}finally{e.target.value='';setBusy(false);setStatus('');}
  }
  const update=(i,k,v)=>setRows(a=>a.map((r,j)=>i===j?{...r,[k]:v}:r));
  async function save(){
@@ -45,7 +45,7 @@ export default function InvoiceImport({suppliers,onImported}){
   <div className="panel-head"><div><h2>Import purchase invoice</h2><p className="muted">Gemini extracts the item table. Only reviewed values are saved; the original invoice file is not retained.</p></div><FileCheck/></div>
   <label className="upload-drop"><Sparkles size={23}/><strong>{file?file.name:'Upload purchase invoice for AI extraction'}</strong><span>PDF · JPG · PNG · WEBP · Max 18 MB · Gemini AI</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={upload}/></label>
   {busy&&<p className="muted"><RefreshCw size={14}/> {status||'Processing…'}</p>}{error&&<div className="error-banner">{error}</div>}
-  {!!file&&<><div className="advance-filters"><label>Supplier name<input value={supplier} onChange={e=>setSupplier(e.target.value)} list="invoice-suppliers"/><datalist id="invoice-suppliers">{suppliers.map(s=><option key={s.id} value={s.supplier_name}/>)}</datalist></label><label>Invoice number<input value={invoice} onChange={e=>setInvoice(e.target.value)}/></label><label>Invoice date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label></div>
+  {(!!file||!!analysis)&&<><div className="advance-filters"><label>Supplier name<input value={supplier} onChange={e=>setSupplier(e.target.value)} list="invoice-suppliers"/><datalist id="invoice-suppliers">{suppliers.map(s=><option key={s.id} value={s.supplier_name}/>)}</datalist></label><label>Invoice number<input value={invoice} onChange={e=>setInvoice(e.target.value)}/></label><label>Invoice date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label></div>
   {analysis&&<p className="muted">Analysed by {analysis.model}{analysis.page_count?' · '+analysis.page_count+' pages':''}. Verify all values before saving. Original file is processed temporarily and not saved.</p>}
   {analysis?.warnings?.length>0&&<div className="notice">{analysis.warnings.join(' · ')}</div>}
   <p className="muted">GST/CGST/SGST/IGST summaries and totals are not purchase items. Check extracted rows against the original invoice.</p>
