@@ -19,6 +19,7 @@ export async function onRequestPost({request,env}){
   if(!items.length)return json({error:'No valid BOM lines.'},400);
   const city=clean(body.city||'Coimbatore',80),country=clean(body.country||'India',80),instructions=clean(body.instructions||'',500);
   const groups=await Promise.all(items.map(async item=>{
+   const searchItem=clean(item+' '+instructions,850);
    const queries=[
     {query:'site:indiamart.com '+searchItem+' supplier '+city,source:'IndiaMART'},
     {query:'site:indiamart.com '+searchItem+' supplier Tamil Nadu',source:'IndiaMART'},
