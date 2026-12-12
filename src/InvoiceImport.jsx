@@ -30,29 +30,27 @@ export default function InvoiceImport({suppliers,onImported}){
   if(!supplier.trim()||!rows.length){setError('Supplier and at least one item are required.');return;}
   if(!date){setError('Invoice date is required.');return;}
   if(rows.some(x=>!x.item_description.trim()||num(x.quantity)<=0||num(x.unit_rate)<0||num(x.gst_percent)<0||num(x.gst_percent)>100)){setError('Check each item description, quantity, rate and GST percentage.');return;}
-  setBusy(true);setError('');setStatus('Saving original invoice and purchase entries…');let path='';
+  setBusy(true);setError('');setStatus('Saving extracted purchase entries only…');
   try{
    const {data:{user}}=await supabase.auth.getUser();if(!user)throw new Error('Session expired. Sign in again.');
    let s=suppliers.find(x=>x.supplier_name?.trim().toLowerCase()===supplier.trim().toLowerCase()),sid=s?.id;
    if(!sid){const q=await supabase.from('suppliers').insert({supplier_name:supplier.trim(),supplier_type:'Other',city:'Coimbatore',state:'Tamil Nadu'}).select('id').single();if(q.error)throw q.error;sid=q.data.id;}
    if(invoice.trim()){const q=await supabase.from('purchases').select('id').eq('supplier_id',sid).eq('invoice_number',invoice.trim()).limit(1);if(q.error)throw q.error;if(q.data?.length)throw new Error('This invoice number already exists for this supplier.');}
-   path=user.id+'/'+Date.now()+'_'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-   const up=await supabase.storage.from('purchase-invoices').upload(path,file,{contentType:file.type,upsert:false});if(up.error)throw up.error;
-   const payload=rows.map(x=>({supplier_id:sid,purchase_date:date,item_description:x.item_description.trim(),specification:x.specification||'',quantity:num(x.quantity),unit:x.unit||'Nos',unit_rate:num(x.unit_rate),gst_percent:num(x.gst_percent),total_amount:num(x.line_amount)>0?num(x.line_amount):num(x.quantity)*num(x.unit_rate)*(1+num(x.gst_percent)/100),invoice_number:invoice.trim()||null,invoice_file_path:path,remarks:'Gemini AI extraction from '+file.name+'; currency '+currency}));
+   const payload=rows.map(x=>({supplier_id:sid,purchase_date:date,item_description:x.item_description.trim(),specification:x.specification||'',quantity:num(x.quantity),unit:x.unit||'Nos',unit_rate:num(x.unit_rate),gst_percent:num(x.gst_percent),total_amount:num(x.line_amount)>0?num(x.line_amount):num(x.quantity)*num(x.unit_rate)*(1+num(x.gst_percent)/100),invoice_number:invoice.trim()||null,invoice_file_path:null,remarks:'Gemini AI extraction; original invoice file not retained; currency '+currency}));
    const saved=await supabase.from('purchases').insert(payload);if(saved.error)throw saved.error;
-   setRows([]);setFile(null);setAnalysis(null);setInvoice('');setSupplier('');setStatus('Saved '+payload.length+' purchase item(s). Original invoice securely stored.');onImported?.();
-  }catch(x){if(path)await supabase.storage.from('purchase-invoices').remove([path]);setError(x.message||'Could not save invoice.');setStatus('');}finally{setBusy(false);}
+   setRows([]);setFile(null);setAnalysis(null);setInvoice('');setSupplier('');setStatus('Saved '+payload.length+' purchase item(s). Original invoice was not stored.');onImported?.();
+  }catch(x){setError(x.message||'Could not save invoice.');setStatus('');}finally{setBusy(false);}
  }
  return <section className="panel invoice-import">
-  <div className="panel-head"><div><h2>Import purchase invoice</h2><p className="muted">Gemini AI analyses the full invoice, including item rows and tax summaries.</p></div><FileCheck/></div>
+  <div className="panel-head"><div><h2>Import purchase invoice</h2><p className="muted">Gemini extracts the item table. Only reviewed values are saved; the original invoice file is not retained.</p></div><FileCheck/></div>
   <label className="upload-drop"><Sparkles size={23}/><strong>{file?file.name:'Upload purchase invoice for AI extraction'}</strong><span>PDF · JPG · PNG · WEBP · Max 18 MB · Gemini AI</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={upload}/></label>
   {busy&&<p className="muted"><RefreshCw size={14}/> {status||'Processing…'}</p>}{error&&<div className="error-banner">{error}</div>}
   {!!file&&<><div className="advance-filters"><label>Supplier name<input value={supplier} onChange={e=>setSupplier(e.target.value)} list="invoice-suppliers"/><datalist id="invoice-suppliers">{suppliers.map(s=><option key={s.id} value={s.supplier_name}/>)}</datalist></label><label>Invoice number<input value={invoice} onChange={e=>setInvoice(e.target.value)}/></label><label>Invoice date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label></div>
-  {analysis&&<p className="muted">Analysed by {analysis.model}{analysis.page_count?' · '+analysis.page_count+' pages':''}. Verify all values before saving.</p>}
+  {analysis&&<p className="muted">Analysed by {analysis.model}{analysis.page_count?' · '+analysis.page_count+' pages':''}. Verify all values before saving. Original file is processed temporarily and not saved.</p>}
   {analysis?.warnings?.length>0&&<div className="notice">{analysis.warnings.join(' · ')}</div>}
   <p className="muted">GST/CGST/SGST/IGST summaries and totals are not purchase items. Check extracted rows against the original invoice.</p>
   <div className="table-wrap"><table><thead><tr><th>ITEM DESCRIPTION</th><th>SPECIFICATION / HSN</th><th>QTY</th><th>UNIT</th><th>RATE ₹</th><th>GST %</th><th>CONFIDENCE</th><th></th></tr></thead><tbody>{rows.map((r,i)=><tr key={i}><td><input className="extracted-edit" value={r.item_description} onChange={e=>update(i,'item_description',e.target.value)}/></td><td><input className="extracted-edit" value={r.specification} onChange={e=>update(i,'specification',e.target.value)}/></td><td><input type="number" min="0" step="0.001" value={r.quantity} onChange={e=>update(i,'quantity',e.target.value)}/></td><td><input value={r.unit} onChange={e=>update(i,'unit',e.target.value)}/></td><td><input type="number" min="0" step="0.01" value={r.unit_rate} onChange={e=>update(i,'unit_rate',e.target.value)}/></td><td><input type="number" min="0" max="100" value={r.gst_percent} onChange={e=>update(i,'gst_percent',e.target.value)}/></td><td>{r.confidence}</td><td><button className="text-btn" onClick={()=>setRows(a=>a.filter((_,j)=>j!==i))}>Remove</button></td></tr>)}</tbody></table></div>
-  <div className="advance-actions"><button className="secondary" onClick={()=>setRows(a=>[...a,{item_description:'',specification:'',quantity:1,unit:'Nos',unit_rate:0,gst_percent:0,line_amount:0,confidence:'manual'}])}><Plus size={15}/> Add item</button><button className="primary" disabled={busy||!rows.length} onClick={save}>Save invoice & purchase entries</button></div></>}
+  <div className="advance-actions"><button className="secondary" onClick={()=>setRows(a=>[...a,{item_description:'',specification:'',quantity:1,unit:'Nos',unit_rate:0,gst_percent:0,line_amount:0,confidence:'manual'}])}><Plus size={15}/> Add item</button><button className="primary" disabled={busy||!rows.length} onClick={save}>Save purchase entries only</button></div></>}
   {!!status&&!busy&&<p className="notice">{status}</p>}
  </section>;
 }
