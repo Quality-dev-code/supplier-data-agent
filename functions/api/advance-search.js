@@ -34,9 +34,9 @@ export async function onRequestPost({request,env}){
    const results=payloads.flatMap(p=>(p.results||[]).map(x=>{
     let domain='';try{domain=new URL(x.url).hostname;if(domain.startsWith('www.'))domain=domain.slice(4)}catch{}
     const marketplace=/indiamart\.com$/i.test(domain),rank=localityRank([x.title,x.content,x.url].join(' '));
-    return {title:clean(x.title),url:String(x.url||''),content:clean(x.content,1200),domain,source:marketplace?'IndiaMART':'Web',locationTier:rank===0?'Coimbatore':rank===1?'Tamil Nadu':'India / location not confirmed'};
+    return {title:clean(x.title),url:String(x.url||''),content:clean(x.content,1200),domain,source:marketplace?'IndiaMART':'Web',imageReferences:[],locationTier:rank===0?'Coimbatore':rank===1?'Tamil Nadu':'India / location not confirmed'};
    })).filter(x=>(x.url.startsWith('https://')||x.url.startsWith('http://'))&&!seen.has(x.url)&&seen.add(x.url))
-    .sort((a,b)=>localityRank(a.title+' '+a.content)-localityRank(b.title+' '+b.content)||(a.source==='IndiaMART'?-1:1)).slice(0,24);
+    .sort((a,b)=>{const localityDiff=localityRank(a.title+' '+a.content+' '+a.url)-localityRank(b.title+' '+b.content+' '+b.url);if(localityDiff)return localityDiff;return (a.source==='IndiaMART'?0:1)-(b.source==='IndiaMART'?0:1)}).slice(0,24);
    const imageSeen=new Set();
    const images=payloads.flatMap(p=>(Array.isArray(p.images)?p.images:[]).map(x=>({url:String(x.url||''),description:clean(x.description,300),source_url:String(x.source_url||''),source:p._source})))
     .filter(x=>/^https?:\/\//i.test(x.url)&&!imageSeen.has(x.url)&&imageSeen.add(x.url)).slice(0,12);
