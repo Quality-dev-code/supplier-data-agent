@@ -50,7 +50,7 @@ export default function AdvanceSearch({session}){
     if(ext==='bmp')throw new Error('For Gemini Vision, upload JPG, PNG or WEBP (BMP is not supported).');
     const rows=await geminiImage(f,session,setProgress);setLines(rows);setExtractMode('Gemini Vision');
     if(!rows.length)setError('Gemini could not identify a clear item or specification. Try a sharper image or crop the drawing table.');
-    else {setProgress('Product identified. Searching supplier websites in '+city+', '+country+'…');await search(rows);}
+    else {setProgress('Product identified. Add any extra size, material or application requirements below, then start supplier search.');}
    }else{
     const t=await readFile(f,setProgress),rows=candidates(t);setLines(rows);setExtractMode('Document text / OCR');
     if(!rows.length)setError('No readable BOM items found. Try a clearer scan or a text-based drawing.');
@@ -60,7 +60,7 @@ export default function AdvanceSearch({session}){
  async function search(rowsToSearch=lines){
   if(!rowsToSearch.length)return;setBusy(true);setError('');
   try{
-   const r=await fetch('/api/advance-search',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(session?.access_token||'')},body:JSON.stringify({items:rowsToSearch.map(x=>x.text),city,country})});
+   const r=await fetch('/api/advance-search',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(session?.access_token||'')},body:JSON.stringify({items:rowsToSearch.map(x=>x.text),city,country,instructions})});
    const d=await r.json();if(!r.ok)throw new Error(d.error||'Search failed');setGroups(d.groups||[]);
   }catch(x){setError(x.message||'Search failed');}finally{setBusy(false);}
  }
@@ -69,12 +69,13 @@ export default function AdvanceSearch({session}){
   <div className="panel-head"><div><h2>AI-assisted drawing & BOM search</h2><p className="muted">Gemini Vision for images · Text extraction for PDF, Word and Excel · Tavily for supplier discovery</p></div><Sparkles/></div>
   <label className="upload-drop"><FileUp size={26}/><strong>{file?file.name:'Choose a drawing, BOM or component image'}</strong><span>PDF · DOCX · XLSX · XLS · CSV · JPG · PNG · WEBP · one file at a time</span><input type="file" accept={accept} onChange={upload}/></label>
   <div className="advance-filters"><label>Search city<input value={city} onChange={e=>setCity(e.target.value)}/></label><label>Country<input value={country} onChange={e=>setCountry(e.target.value)}/></label></div>
+  <label className="ai-search-instructions"><strong>Tell AI what you need (optional)</strong><textarea value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="Example: 1/4 inch connection, SS316 body, steam application, 2.5 bar pressure. Prefer Coimbatore suppliers."/><small>AI will combine these instructions with the uploaded image or extracted BOM before searching suppliers.</small></label>
   {busy&&<p className="muted"><RefreshCw size={14}/> {progress||'Working…'}</p>}{error&&<div className="error-banner">{error}</div>}
  </section>
  {!!lines.length&&<section className="panel"><div className="panel-head"><div><h2>Extracted requirements</h2><p className="muted">Review the AI/OCR interpretation and edit the specification before supplier search.</p></div><span className="result-count">{lines.length} items</span></div>
  <p className="muted"><Sparkles size={13}/> Extraction method: {extractMode}. Drawing dimensions and material grades must be verified against the original.</p>
  <div className="table-wrap"><table><thead><tr><th>#</th><th>ITEM / SPECIFICATION</th><th>EXTRACTION SOURCE</th><th>ACTION</th></tr></thead><tbody>{lines.map((x,i)=><tr key={x.id}><td>{i+1}</td><td><input className="extracted-edit" value={x.text} onChange={e=>setLines(a=>a.map(v=>v.id===x.id?{...v,text:e.target.value}:v))}/></td><td><small>{x.source}</small></td><td><button className="text-btn" onClick={()=>setLines(a=>a.filter(v=>v.id!==x.id))}>Remove</button></td></tr>)}</tbody></table></div>
- <div className="advance-actions"><button className="secondary" onClick={()=>{setLines([]);setGroups([]);setFile(null);setExtractMode('')}}>Clear</button><button className="primary" disabled={busy||!lines.length} onClick={search}><Search size={16}/> Search suppliers for all items</button></div></section>}
+ <div className="advance-actions"><button className="secondary" onClick={()=>{setLines([]);setGroups([]);setFile(null);setExtractMode('');setInstructions('')}}>Clear</button><button className="primary" disabled={busy||!lines.length} onClick={search}><Search size={16}/> Search suppliers with my requirements</button></div></section>}
  {groups.map((g,i)=><section className="panel advance-group" key={i}><div className="panel-head"><div><h2>{g.item}</h2><p className="muted">IndiaMART-first supplier discovery · {g.results.length} results · {g.images?.length||0} image references</p></div></div>
  {!!g.images?.length&&<div className="supplier-image-grid">{g.images.map((im,j)=><a className="supplier-image-card" href={im.source_url||im.url} target="_blank" rel="noreferrer" key={im.url+j}><img src={im.url} alt={im.description||('Product reference '+(j+1))} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" onError={e=>{e.currentTarget.style.display="none";e.currentTarget.parentElement.classList.add("image-unavailable")}}/><span>{im.description||'Product image reference'}</span><small>{im.source==="IndiaMART"?"IndiaMART image reference":"Web image reference"} · Open source ↗</small></a>)}</div>}
  <div className="table-wrap"><table><thead><tr><th>SUPPLIER / WEBPAGE</th><th>DETAILS FOUND</th><th>LOCATION PRIORITY</th><th>MARKETPLACE</th></tr></thead><tbody>{g.results.map((r,j)=><tr key={r.url||j}><td><strong>{r.title}</strong><small>{r.domain}</small></td><td>{r.content}</td><td><span className="type-pill">{r.locationTier||"Location not confirmed"}</span></td><td><strong>{r.source||"Web"}</strong><small><a href={r.url} target="_blank" rel="noreferrer">Open listing ↗</a></small></td></tr>)}</tbody></table>{!g.results.length&&<p className="muted">No matching pages found for this item.</p>}</div></section>)}
