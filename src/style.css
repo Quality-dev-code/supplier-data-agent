@@ -99,3 +99,8 @@ table tbody tr:hover{background:#f8fbff}
 .invoice-import .panel-head>svg{color:#285e9f}
 .invoice-import .muted{line-height:1.65}
 @media(max-width:600px){.supplier-image-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.supplier-image-card img{height:115px}}
+
+.ai-search-instructions{display:flex;flex-direction:column;gap:7px;margin-top:16px;color:#24364d;font-size:13px;font-weight:600}
+.ai-search-instructions textarea{width:100%;min-height:86px;resize:vertical;padding:12px 14px;border:1px solid #d7e1ef;border-radius:10px;background:#fff;color:#24364d;font:inherit;font-weight:400;line-height:1.5;box-sizing:border-box}
+.ai-search-instructions textarea:focus{outline:2px solid #8bb8f5;border-color:#477fc8}
+.ai-search-instructions small{font-size:11px;font-weight:400;color:#718198;line-height:1.5}
