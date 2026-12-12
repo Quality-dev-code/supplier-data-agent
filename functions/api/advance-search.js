@@ -17,13 +17,13 @@ export async function onRequestPost({request,env}){
   if(!auth.ok)return json({error:'Session expired. Sign in again.'},401);
   const body=await request.json(),items=Array.isArray(body.items)?body.items.map(x=>String(x).trim()).filter(x=>x.length>2&&x.length<500).slice(0,12):[];
   if(!items.length)return json({error:'No valid BOM lines.'},400);
-  const city=clean(body.city||'Coimbatore',80),country=clean(body.country||'India',80);
+  const city=clean(body.city||'Coimbatore',80),country=clean(body.country||'India',80),instructions=clean(body.instructions||'',500);
   const groups=await Promise.all(items.map(async item=>{
    const queries=[
-    {query:'site:indiamart.com '+item+' supplier '+city,source:'IndiaMART'},
-    {query:'site:indiamart.com '+item+' supplier Tamil Nadu',source:'IndiaMART'},
-    {query:'site:indiamart.com '+item+' manufacturer supplier India',source:'IndiaMART'},
-    {query:item+' manufacturer supplier dealer '+city+' '+country,source:'Web'}
+    {query:'site:indiamart.com '+searchItem+' supplier '+city,source:'IndiaMART'},
+    {query:'site:indiamart.com '+searchItem+' supplier Tamil Nadu',source:'IndiaMART'},
+    {query:'site:indiamart.com '+searchItem+' manufacturer supplier India',source:'IndiaMART'},
+    {query:searchItem+' manufacturer supplier dealer '+city+' '+country,source:'Web'}
    ];
    const payloads=await Promise.all(queries.map(async q=>{
     const r=await fetch('https://api.tavily.com/search',{method:'POST',headers:{'content-type':'application/json',...(env.TAVILY_API_KEY?{}:{'X-Tavily-Access-Mode':'keyless'})},body:JSON.stringify({...(env.TAVILY_API_KEY?{api_key:env.TAVILY_API_KEY}:{}),query:q.query,search_depth:'advanced',topic:'general',max_results:6,include_answer:false,include_raw_content:false,include_images:true})});
