@@ -18,7 +18,8 @@ export async function onRequestPost({request,env}){
     if(!r.ok){console.error('Tavily error',r.status,(await r.text()).slice(0,250));throw new Error('Search provider error');}return r.json();
    }));
    const seen=new Set(),results=payloads.flatMap(p=>p.results||[]).map(x=>{let domain='';try{domain=new URL(x.url).hostname;if(domain.startsWith('www.'))domain=domain.slice(4)}catch{}return {title:String(x.title||'').slice(0,240),url:String(x.url||''),content:String(x.content||'').slice(0,1000),domain}}).filter(x=>(x.url.startsWith('https://')||x.url.startsWith('http://'))&&!seen.has(x.url)&&seen.add(x.url)).sort((a,b)=>Number(/coimbatore|tiruppur|erode|salem/i.test(b.title+' '+b.content))-Number(/coimbatore|tiruppur|erode|salem/i.test(a.title+' '+a.content))).slice(0,18);
-   const imageSeen=new Set();const images=payloads.flatMap(p=>Array.isArray(p.images)?p.images:[]).map(x=>({url:String(x.url||''),description:String(x.description||''),source_url:String(x.source_url||'')})).filter(x=>/^https?:\/\//i.test(x.url)&&!imageSeen.has(x.url)&&imageSeen.add(x.url)).slice(0,8);\n   return {item,results,images};
+   const imageSeen=new Set();const images=payloads.flatMap(p=>Array.isArray(p.images)?p.images:[]).map(x=>({url:String(x.url||''),description:String(x.description||''),source_url:String(x.source_url||'')})).filter(x=>/^https?:\/\//i.test(x.url)&&!imageSeen.has(x.url)&&imageSeen.add(x.url)).slice(0,8);
+   return {item,results,images};
   }));
   return json({groups,items_count:items.length,access_mode:env.TAVILY_API_KEY?'authenticated':'keyless (rate-limited)'});
  }catch(e){console.error('Advance search failed',e);return json({error:'Batch supplier search failed. Retry with fewer BOM lines.'},502)}
