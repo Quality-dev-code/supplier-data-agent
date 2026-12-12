@@ -41,7 +41,7 @@ async function readFile(f,progress){
  throw new Error('Unsupported file type. Upload PDF, DOCX, Excel, CSV or an image.');
 }
 export default function AdvanceSearch({session}){
- const [file,setFile]=useState(null),[lines,setLines]=useState([]),[progress,setProgress]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[groups,setGroups]=useState([]),[city,setCity]=useState('Coimbatore'),[country,setCountry]=useState('India'),[extractMode,setExtractMode]=useState('');
+ const [file,setFile]=useState(null),[lines,setLines]=useState([]),[progress,setProgress]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[groups,setGroups]=useState([]),[city,setCity]=useState('Coimbatore'),[country,setCountry]=useState('India'),[extractMode,setExtractMode]=useState(''),[instructions,setInstructions]=useState('');
  async function upload(e){
   const f=e.target.files?.[0];if(!f)return;setFile(f);setBusy(true);setError('');setGroups([]);setLines([]);
   try{
