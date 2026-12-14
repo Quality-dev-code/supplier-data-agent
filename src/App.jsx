@@ -199,6 +199,7 @@ function App() {
     if(error){setError(error.message);return;}
     await loadWorkspaceUsers();
   }
+  useEffect(()=>{if(page==='admin'&&workspaceMembership?.role==='admin')loadWorkspaceUsers();},[page,workspaceMembership?.role]);
 
   if (!isSupabaseConfigured) return <div className="setup-screen"><div className="setup-card"><div className="brand-mark">SD</div><p className="eyebrow">ONE-TIME SETUP REQUIRED</p><h1>Connect your Supabase project</h1><p>Add the two Vite environment variables in your Cloudflare Pages project, then trigger a new deployment.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code><p className="muted tiny">Use the Project URL and publishable (or legacy anon) key. Never use the service-role key in a browser app.</p></div></div>;
   if (authLoading) return <div className="loading-screen">Loading Supplier Data Agent…</div>;
@@ -207,7 +208,6 @@ function App() {
   if (!workspaceMembership || workspaceMembership.status !== 'approved') return <main className="auth-shell"><section className="auth-card"><div className="brand-mark">SD</div><p className="eyebrow">BOATLOAD MINDS / PROCUREMENT WORKSPACE</p><h1>Access approval required</h1><p className="muted">{workspaceMembership?.status==='rejected'?'Your access request was not approved. Contact the workspace administrator.':workspaceMembership?.status==='revoked'?'Your workspace access has been revoked. Contact the administrator.':'Your account has been created. The administrator must approve your access before you can view company supplier and purchase data.'}</p><p><strong>{session.user.email}</strong></p><button className="secondary full" onClick={signOut}>Sign out</button></section></main>;
 
   const nav = [{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'suppliers',label:'Suppliers',icon:Building2},{id:'purchases',label:'Purchase register',icon:ClipboardList},{id:'websearch',label:'AI supplier search',icon:PackageSearch},{id:'advancesearch',label:'Advance AI Search',icon:PackageSearch},...(workspaceMembership.role==='admin'?[{id:'admin',label:'User approvals',icon:ShieldCheck}]:[])];
-  if(workspaceMembership.role==='admin'&&page==='admin'&&!workspaceUsers.length&&!usersLoading) loadWorkspaceUsers();
   return <div className="app-shell">
     <aside className={mobileNav?'sidebar open':'sidebar'}><div className="sidebar-brand"><div className="brand-mark small">SD</div><div><strong>Supplier Data Agent</strong><span>PROCUREMENT DESK</span></div><button className="icon-btn mobile-close" onClick={()=>setMobileNav(false)}><X size={18}/></button></div>
       <div className="workspace-label">WORKSPACE</div>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'selected':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setQuery('');}}><n.icon size={18}/>{n.label}</button>)}
