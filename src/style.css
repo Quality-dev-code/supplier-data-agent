@@ -99,3 +99,17 @@ table tbody tr:hover{background:#f8fbff}
 .invoice-import .panel-head>svg{color:#285e9f}
 .invoice-import .muted{line-height:1.65}
 @media(max-width:600px){.supplier-image-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.supplier-image-card img{height:115px}}
+
+.storage-usage-panel{margin-bottom:18px}
+.storage-usage-panel .panel-head h2{display:flex;align-items:center;gap:8px}
+.storage-usage-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
+.storage-usage-values>div{display:flex;flex-direction:column;gap:4px}
+.storage-usage-values strong{font-family:Manrope,sans-serif;font-size:20px;color:#183c31}
+.storage-usage-values span,.storage-foot{font-size:12px;color:#77877f}
+.storage-meter{height:10px;border-radius:20px;background:#e8eee9;overflow:hidden}
+.storage-meter>span{display:block;height:100%;border-radius:20px;background:#8bc34a;transition:width .25s ease}
+.storage-foot{display:flex;justify-content:space-between;margin-top:8px}
+.history-meta{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.history-meta>span{font-size:12px;color:#64756c}
+.history-meta>span b{color:#244d3c}
+@media(max-width:600px){.storage-usage-values{gap:8px}.storage-usage-values strong{font-size:16px}.storage-usage-values span{font-size:11px}}
