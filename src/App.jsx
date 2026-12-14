@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import AdvanceSearch from './AdvanceSearch';
 import InvoiceImport from './InvoiceImport';
-import { Search, LayoutDashboard, Building2, ClipboardList, LogOut, Plus, RefreshCw, MapPin, PackageSearch, IndianRupee, Clock3, Menu, X, Trash2 } from 'lucide-react';
+import { Search, LayoutDashboard, Building2, ClipboardList, LogOut, Plus, RefreshCw, MapPin, PackageSearch, IndianRupee, Clock3, Menu, X, Trash2, ShieldCheck, UserCheck } from 'lucide-react';
 
 const money = (v) => v == null || v === '' ? '—' : new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number(v));
 const dateLabel = (v) => v ? new Date(v).toLocaleDateString('en-IN') : '—';
@@ -33,12 +33,16 @@ function AuthScreen() {
     <div className="tabs"><button className={mode==='login'?'active':''} onClick={()=>setMode('login')}>Sign in</button><button className={mode==='signup'?'active':''} onClick={()=>setMode('signup')}>Create account</button></div>
     <form onSubmit={submit} className="stack"><label>Email<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com"/></label><label>Password<input type="password" minLength="6" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters"/></label><button className="primary full" disabled={busy}>{busy?'Please wait…':mode==='login'?'Sign in':'Create account'}</button></form>
     {message && <p className="notice">{message}</p>}
-    <p className="tiny muted">Your records are private to your signed-in account under the database row-level security policies.</p>
+    <p className="tiny muted">New accounts require administrator approval before accessing the company workspace.</p>
   </section></main>;
 }
 
 function App() {
   const [session,setSession] = useState(null);
+  const [workspaceMembership,setWorkspaceMembership] = useState(null);
+  const [membershipLoading,setMembershipLoading] = useState(true);
+  const [workspaceUsers,setWorkspaceUsers] = useState([]);
+  const [usersLoading,setUsersLoading] = useState(false);
   const [authLoading,setAuthLoading] = useState(true);
   const [page,setPage] = useState('overview');
   const [suppliers,setSuppliers] = useState([]);
@@ -67,7 +71,7 @@ function App() {
   },[]);
 
   async function loadData() {
-    if (!supabase || !session) return;
+    if (!supabase || !session || workspaceMembership?.status !== 'approved') return;
     setLoading(true); setError('');
     const [s,p] = await Promise.all([
       supabase.from('suppliers').select('*').order('supplier_name'),
@@ -87,7 +91,18 @@ function App() {
     else setPurchases(p.data || []);
     setLoading(false);
   }
-  useEffect(()=>{loadData();},[session]);
+  useEffect(()=>{
+    let active=true;
+    async function loadMembership(){
+      if(!session?.user){setWorkspaceMembership(null);setMembershipLoading(false);return;}
+      setMembershipLoading(true);
+      const {data,error}=await supabase.from('workspace_memberships').select('id,email,role,status,requested_at').eq('user_id',session.user.id).maybeSingle();
+      if(active){setWorkspaceMembership(error?null:data);setMembershipLoading(false);}
+    }
+    loadMembership();
+    return ()=>{active=false;};
+  },[session]);
+  useEffect(()=>{if(workspaceMembership?.status==='approved')loadData();},[session,workspaceMembership?.status]);
 
   const filteredSuppliers=useMemo(()=>suppliers.filter(s=>[s.supplier_name,s.supplier_type,s.city,s.address,s.notes].join(' ').toLowerCase().includes(query.toLowerCase())&&(supplierTypeFilter==='All types'||s.supplier_type===supplierTypeFilter)),[suppliers,query,supplierTypeFilter]);
   const filteredPurchases=useMemo(()=>purchases.filter(p=>{const d=p.purchase_date||'';return [p.item_description,p.specification,p.suppliers?.supplier_name,p.po_number,p.invoice_number].join(' ').toLowerCase().includes(query.toLowerCase())&&(!purchaseMonth||d.slice(0,7)===purchaseMonth)&&(purchaseSupplier==='All suppliers'||p.supplier_id===purchaseSupplier)&&(!purchaseFrom||d>=purchaseFrom)&&(!purchaseTo||d<=purchaseTo)}),[purchases,query,purchaseMonth,purchaseSupplier,purchaseFrom,purchaseTo]);
@@ -171,12 +186,28 @@ function App() {
   }
 
   async function signOut(){await supabase.auth.signOut();}
+  async function loadWorkspaceUsers(){
+    if(workspaceMembership?.role!=='admin')return;
+    setUsersLoading(true);
+    const {data,error}=await supabase.from('workspace_memberships').select('id,user_id,email,role,status,requested_at,reviewed_at').order('requested_at',{ascending:false});
+    if(error)setError(error.message);else setWorkspaceUsers(data||[]);
+    setUsersLoading(false);
+  }
+  async function reviewWorkspaceUser(member,status){
+    const {data:{user}}=await supabase.auth.getUser();
+    const {error}=await supabase.from('workspace_memberships').update({status,reviewed_at:new Date().toISOString(),reviewed_by:user.id}).eq('id',member.id);
+    if(error){setError(error.message);return;}
+    await loadWorkspaceUsers();
+  }
 
   if (!isSupabaseConfigured) return <div className="setup-screen"><div className="setup-card"><div className="brand-mark">SD</div><p className="eyebrow">ONE-TIME SETUP REQUIRED</p><h1>Connect your Supabase project</h1><p>Add the two Vite environment variables in your Cloudflare Pages project, then trigger a new deployment.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code><p className="muted tiny">Use the Project URL and publishable (or legacy anon) key. Never use the service-role key in a browser app.</p></div></div>;
   if (authLoading) return <div className="loading-screen">Loading Supplier Data Agent…</div>;
   if (!session) return <AuthScreen />;
+  if (membershipLoading) return <div className="loading-screen">Checking company workspace access…</div>;
+  if (!workspaceMembership || workspaceMembership.status !== 'approved') return <main className="auth-shell"><section className="auth-card"><div className="brand-mark">SD</div><p className="eyebrow">BOATLOAD MINDS / PROCUREMENT WORKSPACE</p><h1>Access approval required</h1><p className="muted">{workspaceMembership?.status==='rejected'?'Your access request was not approved. Contact the workspace administrator.':workspaceMembership?.status==='revoked'?'Your workspace access has been revoked. Contact the administrator.':'Your account has been created. The administrator must approve your access before you can view company supplier and purchase data.'}</p><p><strong>{session.user.email}</strong></p><button className="secondary full" onClick={signOut}>Sign out</button></section></main>;
 
-  const nav = [{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'suppliers',label:'Suppliers',icon:Building2},{id:'purchases',label:'Purchase register',icon:ClipboardList},{id:'websearch',label:'AI supplier search',icon:PackageSearch},{id:'advancesearch',label:'Advance AI Search',icon:PackageSearch}];
+  const nav = [{id:'overview',label:'Overview',icon:LayoutDashboard},{id:'suppliers',label:'Suppliers',icon:Building2},{id:'purchases',label:'Purchase register',icon:ClipboardList},{id:'websearch',label:'AI supplier search',icon:PackageSearch},{id:'advancesearch',label:'Advance AI Search',icon:PackageSearch},...(workspaceMembership.role==='admin'?[{id:'admin',label:'User approvals',icon:ShieldCheck}]:[])];
+  if(workspaceMembership.role==='admin'&&page==='admin'&&!workspaceUsers.length&&!usersLoading) loadWorkspaceUsers();
   return <div className="app-shell">
     <aside className={mobileNav?'sidebar open':'sidebar'}><div className="sidebar-brand"><div className="brand-mark small">SD</div><div><strong>Supplier Data Agent</strong><span>PROCUREMENT DESK</span></div><button className="icon-btn mobile-close" onClick={()=>setMobileNav(false)}><X size={18}/></button></div>
       <div className="workspace-label">WORKSPACE</div>{nav.map(n=><button key={n.id} className={'nav-link '+(page===n.id?'selected':'')} onClick={()=>{setPage(n.id);setMobileNav(false);setQuery('');}}><n.icon size={18}/>{n.label}</button>)}
@@ -185,9 +216,10 @@ function App() {
     {mobileNav && <button className="scrim" onClick={()=>setMobileNav(false)} aria-label="Close navigation"/>}
     <main className="main-area"><header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Procurement <span>/</span> {nav.find(n=>n.id===page)?.label}</div><div className="top-actions"><span className="user-email">{session.user.email}</span><button className="icon-btn" title="Refresh data" onClick={loadData}><RefreshCw size={17}/></button></div></header>
       <div className="content">
-        <div className="page-heading"><div><p className="eyebrow">SUPPLIER DATA AGENT / COIMBATORE</p><h1>{page==='overview'?'Procurement overview':page==='suppliers'?'Supplier directory':page==='purchases'?'Purchase register':page==='advancesearch'?'Advance AI Search':'Find suppliers across the web'}</h1><p className="muted">{page==='overview'?'A clear view of your supplier network and buying history.':page==='suppliers'?'Manage manufacturers, dealers, distributors and job-work vendors.':page==='purchases'?'Record purchases and compare your historical buying rates.':page==='advancesearch'?'Upload drawings, BOMs and documents to extract items and search suppliers in batches.':'Search public supplier webpages and compare results with your saved purchase history.'}</p></div><div className="heading-actions">{page!=='purchases'&&page!=='websearch'&&<button className="secondary" onClick={()=>setShowSupplier(true)}><Plus size={16}/> Add supplier</button>}{page!=='suppliers'&&<button className="primary" onClick={()=>setShowPurchase(true)}><Plus size={16}/> Add purchase</button>}</div></div>
+        <div className="page-heading"><div><p className="eyebrow">SUPPLIER DATA AGENT / COIMBATORE</p><h1>{page==='overview'?'Procurement overview':page==='suppliers'?'Supplier directory':page==='purchases'?'Purchase register':page==='advancesearch'?'Advance AI Search':page==='admin'?'User approvals':'Find suppliers across the web'}</h1><p className="muted">{page==='overview'?'A clear view of your supplier network and buying history.':page==='suppliers'?'Manage manufacturers, dealers, distributors and job-work vendors.':page==='purchases'?'Record purchases and compare your historical buying rates.':page==='advancesearch'?'Upload drawings, BOMs and documents to extract items and search suppliers in batches.':page==='admin'?'Approve employee registrations and manage company workspace access.':'Search public supplier webpages and compare results with your saved purchase history.'}</p></div><div className="heading-actions">{page!=='purchases'&&page!=='websearch'&&page!=='admin'&&<button className="secondary" onClick={()=>setShowSupplier(true)}><Plus size={16}/> Add supplier</button>}{page!=='suppliers'&&page!=='admin'&&<button className="primary" onClick={()=>setShowPurchase(true)}><Plus size={16}/> Add purchase</button>}</div></div>
         {error&&<div className="error-banner">{error}</div>}
-        {page==='advancesearch'&&<AdvanceSearch session={session} suppliers={suppliers} purchases={purchases}/>}
+        {page==='admin'&&<section className="panel"><div className="panel-head"><div><h2>Company workspace users</h2><p className="muted">Only approved users can access shared procurement records.</p></div><button className="secondary" onClick={loadWorkspaceUsers}><RefreshCw size={15}/> Refresh</button></div>{usersLoading?<p className="muted">Loading user requests…</p>:<div className="table-wrap"><table><thead><tr><th>EMAIL</th><th>ROLE</th><th>STATUS</th><th>REQUESTED</th><th>ACTION</th></tr></thead><tbody>{workspaceUsers.map(u=><tr key={u.id}><td><strong>{u.email}</strong></td><td>{u.role}</td><td><span className="type-pill">{u.status}</span></td><td>{dateLabel(u.requested_at)}</td><td>{u.role!=='admin'&&u.status!=='approved'&&<button className="text-btn" onClick={()=>reviewWorkspaceUser(u,'approved')}><UserCheck size={14}/> Approve</button>}{u.role!=='admin'&&u.status==='approved'&&<button className="text-btn danger-text" onClick={()=>reviewWorkspaceUser(u,'revoked')}>Revoke</button>}{u.role!=='admin'&&u.status!=='rejected'&&u.status!=='revoked'&&<button className="text-btn danger-text" onClick={()=>reviewWorkspaceUser(u,'rejected')}>Reject</button>}</td></tr>)}</tbody></table>{!workspaceUsers.length&&<Empty title="No registrations" text="New employee registrations will appear here for approval."/ >}</div>}</section>}
+        {page==='advancesearch'&&<AdvanceSearch session={session} suppliers={suppliers} purchases={purchases}/ >}
         {page==='overview'&&<><div className="stats-grid"><Stat icon={Building2} label="Suppliers" value={suppliers.length}/><Stat icon={ClipboardList} label="Purchase entries" value={purchases.length}/><Stat icon={IndianRupee} label="Recorded spend" value={money(spend)}/><Stat icon={Clock3} label="Latest purchase" value={latest?dateLabel(latest.purchase_date):'—'}/></div><div className="two-col"><section className="panel"><div className="panel-head"><div><h2>Recent purchases</h2><p className="muted">Latest entries from your register</p></div><button className="text-btn" onClick={()=>setPage('purchases')}>View all</button></div><PurchaseTable rows={purchases.slice(0,6)}/></section><section className="panel"><div className="panel-head"><div><h2>Supplier network</h2><p className="muted">Your saved supplier directory</p></div><button className="text-btn" onClick={()=>setPage('suppliers')}>View all</button></div>{suppliers.slice(0,6).map(s=><div className="supplier-mini" key={s.id}><div className="avatar">{s.supplier_name?.slice(0,1)?.toUpperCase()}</div><div><strong>{s.supplier_name}</strong><span>{s.supplier_type||'Supplier'} · {s.city||'—'}</span></div></div>)}{!suppliers.length&&<Empty title="No suppliers yet" text="Add your first supplier to build your directory."/>}</section></div></>}
         {page==='suppliers'&&<><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search supplier, type, city or notes…"/></div><select className="filter-select" value={supplierTypeFilter} onChange={e=>setSupplierTypeFilter(e.target.value)}><option>All types</option>{['Manufacturer','Distributor','Dealer','Trader','Fabricator','Job work','Service provider','Other'].map(x=><option key={x}>{x}</option>)}</select><span className="result-count">{filteredSuppliers.length} suppliers</span></div><section className="panel"><div className="table-wrap"><table><thead><tr><th>SUPPLIER</th><th>TYPE</th><th>LOCATION</th><th>CONTACT</th><th>EMAIL / WEBSITE</th><th>ACTIONS</th></tr></thead><tbody>{filteredSuppliers.map(s=><tr key={s.id}><td><strong>{s.supplier_name}</strong><small>{s.contact_person||'—'}</small></td><td><span className="type-pill">{s.supplier_type||'Other'}</span></td><td>{s.city||'—'}<small>{s.address||''}</small></td><td>{s.phone||'—'}</td><td>{s.email||s.website||'—'}</td><td><button className="text-btn" onClick={()=>openSupplierEdit(s)}>Edit</button> <button className="text-btn" onClick={()=>openHistory('suppliers',s)}>History</button> <button className="text-btn danger-text" onClick={()=>deleteSupplier(s)}><Trash2 size={14}/> Delete</button></td></tr>)}</tbody></table>{!filteredSuppliers.length&&<Empty title="No matching suppliers" text="Add a supplier or change your search."/ >}</div></section></>}
         {page==='websearch'&&<><form className="web-search-form" onSubmit={searchSuppliers}><div className="searchbox web-searchbox"><Search size={18}/><input value={webQuery} onChange={e=>setWebQuery(e.target.value)} placeholder="e.g. SS304 pipe 8 mm OD manufacturer Coimbatore"/><button className="primary" disabled={webLoading||!webQuery.trim()}>{webLoading?'Searching…':'Search web'}</button></div><p className="muted">Searches public supplier webpages and separately checks your saved supplier and purchase registers. Stock and current prices are not assumed.</p></form>{webError&&<div className="error-banner">{webError}</div>}{webLoading&&<section className="panel"><div className="loading-search"><RefreshCw size={20}/> Searching supplier webpages…</div></section>}{!webLoading&&webSearched&&!webResults.length&&!webError&&<section className="panel"><Empty title="No results returned" text="Try a broader product name, material or size."/></section>}<div className="search-results-grid"><section className="panel result-table-panel"><div className="panel-head"><div><h2>Web-discovered suppliers</h2><p className="muted">Public supplier webpages matching your search · Coimbatore prioritised</p></div><span className="result-count">{webResults.length} results</span></div><div className="table-wrap"><table><thead><tr><th>WEBPAGE / COMPANY</th><th>DETAILS FOUND</th><th>SOURCE</th></tr></thead><tbody>{webResults.map((r,i)=><tr key={r.url||i}><td><strong>{r.title||'Supplier webpage'}</strong><small>{r.domain||'Web result'}</small></td><td>{r.content||'Open source page for details'}</td><td><a href={r.url} target="_blank" rel="noreferrer">Open webpage ↗</a></td></tr>)}</tbody></table>{webSearched&&!webResults.length&&!webLoading&&<Empty title="No web results" text="Try a broader item name or specification."/ >}</div></section><section className="panel result-table-panel"><div className="panel-head"><div><h2>Your familiar suppliers</h2><p className="muted">Matched against your Supplier Register and Purchase Register</p></div><span className="result-count">{familiarSuppliers.length} saved</span></div><div className="table-wrap"><table><thead><tr><th>SUPPLIER</th><th>LOCATION / TYPE</th><th>MATCHED PURCHASE</th><th>LAST RATE</th><th>DATE</th></tr></thead><tbody>{familiarSuppliers.map(s=><tr key={s.id}><td><strong>{s.supplier_name}</strong><small>{s.phone||s.email||'Contact not recorded'}</small></td><td>{s.city||'—'}<small>{s.supplier_type||'Supplier'}</small></td><td>{s.latestPurchase?.item_description||'Supplier register match'}<small>{s.latestPurchase?.specification||s.matchedBy}</small></td><td>{s.latestPurchase?money(s.latestPurchase.unit_rate)+' / '+(s.latestPurchase.unit||'unit'):'—'}</td><td>{s.latestPurchase?dateLabel(s.latestPurchase.purchase_date):'—'}</td></tr>)}</tbody></table>{webSearched&&!familiarSuppliers.length&&<Empty title="No familiar supplier match" text="No saved supplier or purchase record matched this item yet."/ >}</div></section></div>{!webSearched&&!webLoading&&<section className="panel"><Empty title="Search for an industrial item" text="Enter a product, grade, size or process to find supplier webpages and compare your previous purchases."/></section>}<p className="search-disclaimer">Search coverage depends on public search indexing. Confirm supplier identity, specification, stock, price and suitability directly with the supplier before purchase.</p></>}
