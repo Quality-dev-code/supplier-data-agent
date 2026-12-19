@@ -113,3 +113,6 @@ table tbody tr:hover{background:#f8fbff}
 .history-meta>span{font-size:12px;color:#64756c}
 .history-meta>span b{color:#244d3c}
 @media(max-width:600px){.storage-usage-values{gap:8px}.storage-usage-values strong{font-size:16px}.storage-usage-values span{font-size:11px}}
+
+/* AI quotation analyser */
+.quotation-page{display:grid;gap:18px}.quote-upload{margin-top:16px;min-height:118px;cursor:pointer}.quote-upload input{display:block;margin-top:8px;max-width:100%}.quotation-page .table-wrap input{min-width:105px;max-width:180px}.quotation-page .table-wrap td small{display:block;color:var(--muted,#718096);margin-top:4px}.quotation-page .search-disclaimer{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted,#718096);line-height:1.5}
