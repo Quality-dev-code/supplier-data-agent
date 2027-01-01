@@ -4,7 +4,7 @@ export async function onRequestPost({request,env}){
   try{
     const h=request.headers.get('Authorization')||'',token=h.startsWith('Bearer ')?h.slice(7):'';
     if(!token)return json({error:'Sign in again.'},401);
-    const base=(env.SUPABASE_URL||env.VITE_SUPABASE_URL||'').replace(/\\/$/,'');
+    const base=(env.SUPABASE_URL||env.VITE_SUPABASE_URL||'').replace(/\/$/,'');
     const key=env.SUPABASE_ANON_KEY||env.SUPABASE_PUBLISHABLE_KEY||env.VITE_SUPABASE_ANON_KEY;
     if(!base||!key)return json({error:'Backend configuration missing.'},503);
     const auth=await fetch(base+'/auth/v1/user',{headers:{apikey:key,Authorization:'Bearer '+token}});
