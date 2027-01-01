@@ -31,7 +31,7 @@ export async function onRequestPost({ request, env }) {
       query + " supplier manufacturer distributor Coimbatore Tamil Nadu",
       query + " supplier manufacturer India"
     ];
-    const searchPayloads = await Promise.all(searchQueries.map(async (searchQuery) => {
+    const settled = await Promise.allSettled(searchQueries.map(async (searchQuery) => {
       const response = await fetch("https://api.tavily.com/search", {
         method: "POST",
         headers: {
@@ -49,13 +49,22 @@ export async function onRequestPost({ request, env }) {
         })
       });
       if (!response.ok) {
-        const detail = await response.text();
-        console.error("Tavily search error", response.status, detail.slice(0, 500));
-        throw new Error("Search provider error");
+        const detail = (await response.text()).slice(0, 300);
+        console.error("Tavily search error", response.status, detail);
+        throw new Error("Provider HTTP " + response.status + ": " + detail);
       }
-      return response.json();
+      const payload = await response.json();
+      if (!Array.isArray(payload.results)) throw new Error("Unexpected search provider response");
+      return payload.results;
     }));
-    const rawResults = searchPayloads.flatMap(payload => payload.results || []);
+    const successful = settled.filter(x => x.status === "fulfilled");
+    const failed = settled.filter(x => x.status === "rejected");
+    if (!successful.length) {
+      const diagnostic = String(failed[0]?.reason?.message || "No provider response").slice(0, 300);
+      console.error("All supplier search requests failed:", diagnostic);
+      return json({ error: env.TAVILY_API_KEY ? "Online search provider rejected the request. Check the Tavily API key and account quota." : "Online search requires a Tavily API key. Add TAVILY_API_KEY to Cloudflare Pages and redeploy.", diagnostic }, 502);
+    }
+    const rawResults = successful.flatMap(result => result.value);
     const seenUrls = new Set();
     const results = rawResults.map((item) => {
       let domain = "";
@@ -76,9 +85,9 @@ export async function onRequestPost({ request, env }) {
       return local(b.title + " " + b.content) - local(a.title + " " + a.content);
     }).slice(0,18);
 
-    return json({ query, results, result_count: results.length, provider: "Tavily web search", access_mode: env.TAVILY_API_KEY ? "authenticated" : "keyless (rate-limited)", local_priority: "Coimbatore, Tamil Nadu" });
+    return json({ query, results, result_count: results.length, provider: "Tavily web search", access_mode: env.TAVILY_API_KEY ? "authenticated" : "keyless (rate-limited)", warning: failed.length ? "One search request failed; results may be incomplete." : null, local_priority: "Coimbatore, Tamil Nadu" });
   } catch (error) {
     console.error("Supplier search failed", error);
-    return json({ error: "An unexpected error occurred while searching. Please try again." }, 500);
+    return json({ error: "Supplier search failed. Please try again.", diagnostic: String(error?.message || error).slice(0, 300) }, 500);
   }
 }
